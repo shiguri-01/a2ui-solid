@@ -1,0 +1,38 @@
+{
+  "name": "a2ui-solid",
+  "version": "0.1.0",
+  "description": "Solid 2.0 renderer for A2UI v1.0 (Agent-to-User Interface)",
+  "license": "MIT",
+  "files": [
+    "dist",
+    "src"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "solid": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "vp pack",
+    "test": "vp test run",
+    "test:watch": "vp test"
+  },
+  "devDependencies": {
+    "@a2ui/web_core": "catalog:",
+    "@solidjs/web": "catalog:",
+    "solid-js": "catalog:",
+    "zod": "catalog:"
+  },
+  "peerDependencies": {
+    "@a2ui/web_core": "catalog:",
+    "@solidjs/web": "catalog:",
+    "solid-js": "catalog:",
+    "zod": "catalog:"
+  }
+}

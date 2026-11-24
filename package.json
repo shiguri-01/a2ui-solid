@@ -1,25 +1,21 @@
 {
-  "name": "example-bare",
-  "version": "0.0.0",
-  "description": "",
+  "name": "a2ui-solid-workspace",
+  "private": true,
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "vp dev",
-    "build": "vp build",
-    "serve": "vp preview",
-    "lint": "vp lint src",
+    "build": "vp run -r build",
+    "test": "vp run -r test",
+    "dev": "vp -C examples/playground dev",
     "prepare": "vp config"
   },
-  "dependencies": {
-    "@solidjs/web": "^2.0.0",
-    "solid-js": "^2.0.0"
-  },
   "devDependencies": {
-    "@solidjs/diagnostics": "^2.0.0",
-    "@solidjs/vite-plugin": "^3.0.0",
-    "eslint-plugin-solid": "~0.20.0",
-    "typescript": "^7.0.2",
+    "@solidjs/diagnostics": "catalog:",
+    "@solidjs/vite-plugin": "catalog:",
+    "@types/node": "catalog:",
+    "eslint-plugin-solid": "catalog:",
+    "jsdom": "catalog:",
+    "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:"
   },

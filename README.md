@@ -1,56 +1,93 @@
-## Solid `bare` template
+# a2ui-solid
 
-The smallest useful Solid 2.0 app: `solid-js` + `@solidjs/web`, no router, no server dependencies.
+Solid 2.0 renderer for [A2UI v1.0 (Agent-to-User Interface)](https://github.com/a2ui-project/a2ui) built on `@a2ui/web_core`.
 
-**Deployment contract:** `vite build` emits a purely static site — deploy `dist/client` to any static host. No server, no `start` script: Node hosts that run `npm start` after building (Firebase App Hosting, most buildpacks) need either the platform's static product or the SSR flip — see `basic`'s README. The client ships only Solid and your component.
+## Workspace Structure
 
-## How it works
+- [`packages/a2ui-solid`](packages/a2ui-solid) — The `a2ui-solid` Solid 2.0 renderer library
+- [`examples/playground`](examples/playground) — Standalone interactive demo app using `a2ui-solid`
 
-There is no `index.html` and no mount file. `@solidjs/vite-plugin`'s turnkey mode (`start: true` in `vite.config.ts`) generates the entries around two conventions:
+## Features
 
-- **`src/App.tsx`** — the app. A plain default-exported component; everything you build lives under it.
-- **`src/Document.tsx`** — the document shell, the new `index.html`. It renders the full `<html>` and is where head tags go (title, meta, favicon). It is compiled only into the prerendered static shell and adds **zero client-side JS**. Delete it to fall back to the plugin's built-in shell.
+- **A2UI v1.0 Native**: Powered by `@a2ui/web_core`'s `MessageProcessor`, `NodeResolver`, and `@a2ui/web_core/catalogs/basic/v1`.
+- **Fine-Grained Solid 2.0 Reactivity**: Custom components execute once on mount; dynamic prop reads (`p.props.*`) and `buildChild` slots update only the affected DOM bindings without re-running component bodies.
+- **Universal Web Component Interop**: Mix Solid 2.0 components freely with `@a2ui/web_core`'s Basic Catalog Web Components (`Column`, `Row`, `List`, `Card`, `Text`, `Button`, `TextField`, `Slider`, etc.). Solid Context, `<Errored>` boundaries, and delegated events flow seamlessly through Web Component hosts (`<a2ui-solid-*>`).
+- **Accessibility & Validation Plumbing**: Host elements automatically apply `@accessibility` ARIA attributes (`aria-label`, `aria-description`, `aria-live`, `aria-hidden`, `inert`) and forward them along with `aria-invalid` / `aria-describedby` to `accessibilityRef` and `validationErrorsRef`.
+- **Markdown Support**: Supports both HTML-returning renderers (`MarkdownContext`, e.g. `@a2ui/markdown-it`) and Solid components (`MarkdownComponentContext`) portaled inside Basic Catalog `Text`.
+- **SSR / DOM-less Import Safe**: Importing `a2ui-solid` does not touch browser globals.
 
-`vite build` prerenders the shell into `dist/client/index.html` and emits the client assets alongside it.
+## Quick Start
 
-## Usage
+```tsx
+import { MessageProcessor } from "@a2ui/web_core";
+import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
+import { A2uiSurface, createA2uiSurfaces } from "a2ui-solid";
+import { For } from "solid-js";
 
-Those templates dependencies are maintained via [pnpm](https://pnpm.io) via `pnpm up -Lri`.
+export default function App() {
+  const processor = new MessageProcessor([basicCatalog]);
+  const surfaces = createA2uiSurfaces(processor);
 
-This is the reason you see a `pnpm-lock.yaml`. That being said, any package manager will work. This file can be safely be removed once you clone a template.
+  processor.processMessages([
+    {
+      version: "1.0",
+      createSurface: {
+        surfaceId: "main_surface",
+        catalogId: basicCatalog.id,
+        dataModel: { title: "Hello from A2UI v1.0 + Solid 2.0!" },
+        components: [
+          { id: "root", component: "Column", children: ["greeting"] },
+          { id: "greeting", component: "Text", text: { "@path": "/title" } },
+        ],
+      },
+    },
+  ]);
 
-```bash
-$ npm install # or pnpm install or yarn install
+  return <For each={surfaces()}>{(surface) => <A2uiSurface surface={surface} />}</For>;
+}
 ```
 
-### Learn more on the [Solid Website](https://solidjs.com) and come chat with us on our [Discord](https://discord.com/invite/solidjs)
+## Custom Solid 2.0 Components
 
-## Available Scripts
+```tsx
+import { CommonSchemas } from "@a2ui/web_core/v1_0";
+import { createComponentImplementation } from "a2ui-solid";
+import { Show } from "solid-js";
+import { z } from "zod";
 
-In the project directory, you can run:
+export const ProfileCard = createComponentImplementation(
+  {
+    name: "ProfileCard",
+    schema: z.object({
+      name: CommonSchemas.DynamicString,
+      onEdit: CommonSchemas.Action.optional(),
+      "@checks": CommonSchemas.Checkable.shape["@checks"],
+    }),
+  },
+  (p) => (
+    <div>
+      <input
+        ref={p.accessibilityRef}
+        value={p.props.name ?? ""}
+        onInput={(e) => p.props.setName(e.currentTarget.value)}
+      />
+      <Show when={p.props.validationErrors?.length}>
+        <div ref={p.validationErrorsRef}>{p.props.validationErrors?.join(" ")}</div>
+      </Show>
+      <button onClick={() => p.props.onEdit?.()}>Edit</button>
+    </div>
+  ),
+);
+```
 
-### `npm run dev`
+## Development Commands
 
-Runs the app in the development mode.<br>
-Open [http://localhost:3000](http://localhost:3000) to view it in the browser.
+This workspace uses [Vite+](https://viteplus.dev/) (`vp`):
 
-The page will reload if you make edits.<br>
-
-### `npm run build`
-
-Builds the static production site to `dist/client`.
-
-### `npm run serve`
-
-Serves the production build locally.
-
-## The `ssr` flip
-
-Streaming SSR is one boolean: add `ssr: true` next to `start: true` in `vite.config.ts`. `src/App.tsx` and `src/Document.tsx` carry over unchanged: `<HydrationScript />` is already in place in the Document (in client mode it is stripped from the static shell). The build then emits a request handler to `dist/server` instead of a purely static site; to run it on Node, use `start: { nodeServer: true }` so the build also emits a ready-to-run `dist/server/node.js` (`fullstack`'s README covers deployment).
-
-## Growing out of `bare`
-
-- **A router, file-system routes, per-page titles, and testing** come with the `basic` template — same structure, more floors.
-- **A server** (data loading, mutations, sessions, API routes) is the `fullstack` template.
-
-## This project was created with the [Solid CLI](https://github.com/solidjs-community/solid-cli)
+```bash
+vp install                           # Install workspace dependencies
+vp run dev                           # Run the playground app (http://localhost:3000)
+vp run test                          # Run library + playground test suites
+vp run build                         # Pack a2ui-solid and build the playground app
+vp check                             # Format, lint, and type-check the whole workspace
+```

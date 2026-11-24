@@ -1,21 +1,26 @@
 packages:
-  - "."
+  - "packages/*"
+  - "examples/*"
 
-# pnpm settings for this project (honored even for a single-package project —
-# this file marks the workspace root). The Solid packages release in lockstep
-# and templates track them closely; exclude the whole family from any
-# minimumReleaseAge policy so fresh Solid releases install immediately.
-#
-# NOTE: this exclusion is a temporary measure for the Solid 2.0 prerelease
-# cycle (frequent lockstep releases where new floors would otherwise fail
-# under an age policy). It should be removed once Solid 2.0 is stable —
-# at that point a caret range nearly always contains an age-satisfying
-# release and the policy can protect these packages like any other.
 minimumReleaseAgeExclude:
   - solid-js
   - "@solidjs/*"
+  - "@a2ui/*"
+
 catalog:
+  "@a2ui/markdown-it": "^0.2.4"
+  "@a2ui/web_core": "^0.16.1"
+  "@solidjs/diagnostics": "^2.0.0"
+  "@solidjs/vite-plugin": "^3.0.0"
+  "@solidjs/web": "^2.0.0"
+  "@types/node": "^26.6.6"
+  eslint-plugin-solid: "~0.20.0"
+  jsdom: "^31.0.1"
+  solid-js: "^2.0.0"
+  typescript: "^7.0.2"
   vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
   vite-plus: 1.7.0
+  zod: "^3.25.76"
+
 overrides:
   vite@*: "catalog:"
