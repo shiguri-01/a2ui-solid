@@ -41,6 +41,37 @@ export function getHostRefs(node: ComponentNode): HostRefs {
 }
 
 /**
+ * Whether `element` is still inside `host`'s composed subtree (crossing any
+ * intervening `ShadowRoot` boundaries). Returns `false` if detached or moved
+ * elsewhere in the document.
+ */
+function isOwnedByHost(host: Element, element: Element): boolean {
+  let current: Node | null = element;
+  while (current) {
+    if (current === host) return true;
+    current = current instanceof ShadowRoot ? current.host : current.parentNode;
+  }
+  return false;
+}
+
+/**
+ * Collects `host` plus any enclosing `ShadowRoot`s between `element` and `host`
+ * so removals inside nested shadow trees are observed too.
+ */
+function collectObservedRoots(host: Element, element: Element | null, roots: Set<Node>): void {
+  if (!element) return;
+  let current: Node | null = element;
+  while (current && current !== host) {
+    if (current instanceof ShadowRoot) {
+      roots.add(current);
+      current = current.host;
+    } else {
+      current = current.parentNode;
+    }
+  }
+}
+
+/**
  * The custom element that stands in the DOM for a node implemented in Solid
  * (for example `<a2ui-solid-badge>`). When Solid creates it, Solid renders the
  * node's content as its children. When another renderer creates it (a Lit
@@ -61,6 +92,7 @@ export class SolidHostBase extends ElementBase implements SolidHostElement {
   private _node?: ComponentNode<SolidComponentImplementation>;
   private registry?: HostRegistry;
   private accessibilityNode?: ComponentNode<SolidComponentImplementation>;
+  private accessibilityRefs?: HostRefs;
   private stopAccessibility?: () => void;
   private stopTargetWatch?: () => void;
   private targetObserver?: MutationObserver;
@@ -119,6 +151,7 @@ export class SolidHostBase extends ElementBase implements SolidHostElement {
     this.accessibilityNode = node;
     if (node) {
       const refs = getHostRefs(node);
+      this.accessibilityRefs = refs;
       this.stopAccessibility = bindHostAccessibility(this, node, refs);
       this.watchDetachedTargets(refs);
     }
@@ -126,29 +159,37 @@ export class SolidHostBase extends ElementBase implements SolidHostElement {
 
   /**
    * Solid's `ref` callback fires on element creation and does not pass `null`
-   * when an element inside `<Show>` unmounts. Observe subtree removals only
-   * while an accessibility or validation-errors target is active.
+   * when an element inside `<Show>` unmounts. Observe this host and any
+   * intervening shadow roots while a target is active, clearing refs that leave
+   * this host's composed subtree.
    */
   private watchDetachedTargets(refs: HostRefs) {
     if (typeof MutationObserver === "undefined") return;
 
     const reconcileTargets = () => {
       const target = peekValue(refs.target);
-      if (target && !target.isConnected) setValue(refs.target, null);
+      if (target && !isOwnedByHost(this, target)) setValue(refs.target, null);
       const errors = peekValue(refs.errors);
-      if (errors && !errors.isConnected) setValue(refs.errors, null);
+      if (errors && !isOwnedByHost(this, errors)) setValue(refs.errors, null);
     };
 
     this.stopTargetWatch = a2uiEffect(() => {
-      const active = getValue(refs.target) !== null || getValue(refs.errors) !== null;
-      if (active) {
-        if (!this.targetObserver) {
-          this.targetObserver = new MutationObserver(reconcileTargets);
-          this.targetObserver.observe(this, { childList: true, subtree: true });
+      const target = getValue(refs.target);
+      const errors = getValue(refs.errors);
+
+      this.targetObserver?.disconnect();
+      this.targetObserver = undefined;
+
+      if (target !== null || errors !== null) {
+        const roots = new Set<Node>([this]);
+        collectObservedRoots(this, target, roots);
+        collectObservedRoots(this, errors, roots);
+
+        const observer = new MutationObserver(reconcileTargets);
+        for (const root of roots) {
+          observer.observe(root, { childList: true, subtree: true });
         }
-      } else {
-        this.targetObserver?.disconnect();
-        this.targetObserver = undefined;
+        this.targetObserver = observer;
       }
     });
   }
@@ -158,6 +199,13 @@ export class SolidHostBase extends ElementBase implements SolidHostElement {
     this.stopTargetWatch = undefined;
     this.targetObserver?.disconnect();
     this.targetObserver = undefined;
+    if (this.accessibilityRefs) {
+      const target = peekValue(this.accessibilityRefs.target);
+      if (target && isOwnedByHost(this, target)) setValue(this.accessibilityRefs.target, null);
+      const errors = peekValue(this.accessibilityRefs.errors);
+      if (errors && isOwnedByHost(this, errors)) setValue(this.accessibilityRefs.errors, null);
+      this.accessibilityRefs = undefined;
+    }
     this.stopAccessibility?.();
     this.stopAccessibility = undefined;
     this.accessibilityNode = undefined;

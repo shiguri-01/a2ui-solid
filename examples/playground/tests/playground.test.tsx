@@ -1,8 +1,11 @@
+import { MessageProcessor } from "@a2ui/web_core";
 import { render } from "@solidjs/web";
+import { A2uiSurface, type SolidCatalogComponent } from "a2ui-solid";
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import App from "../src/App";
+import { createDemoCatalog, DEMO_CATALOG_ID, DEMO_SURFACE_ID } from "../src/demo-catalog";
 
 const cleanups: Array<() => void> = [];
 
@@ -80,5 +83,48 @@ describe("@a2ui-solid/playground", () => {
     await waitFor(() => {
       expect(container.textContent).toContain("Arrived in place without remounting root!");
     });
+  });
+
+  it("updates StatusPill text and tone reactively on updateComponents", async () => {
+    const processor = new MessageProcessor<SolidCatalogComponent>([createDemoCatalog()]);
+    processor.processMessages([
+      {
+        version: "1.0",
+        createSurface: {
+          surfaceId: DEMO_SURFACE_ID,
+          catalogId: DEMO_CATALOG_ID,
+          components: [{ id: "root", component: "StatusPill", label: "Initial", tone: "ok" }],
+        },
+      },
+    ]);
+
+    const surface = processor.model.getSurface(DEMO_SURFACE_ID)!;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const dispose = render(() => <A2uiSurface surface={surface} />, container);
+    cleanups.push(() => {
+      dispose();
+      container.remove();
+    });
+    flush();
+
+    const pill = container.querySelector<HTMLSpanElement>(".demo-status-pill")!;
+    expect(pill.textContent).toBe("Initial");
+    expect(pill.classList.contains("demo-status-pill--ok")).toBe(true);
+
+    processor.processMessages([
+      {
+        version: "1.0",
+        updateComponents: {
+          surfaceId: DEMO_SURFACE_ID,
+          components: [{ id: "root", component: "StatusPill", label: "Warning", tone: "warn" }],
+        },
+      },
+    ]);
+    flush();
+
+    expect(pill.textContent).toBe("Warning");
+    expect(pill.classList.contains("demo-status-pill--warn")).toBe(true);
+    expect(pill.classList.contains("demo-status-pill--ok")).toBe(false);
   });
 });

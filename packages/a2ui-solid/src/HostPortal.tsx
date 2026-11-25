@@ -1,12 +1,23 @@
+import * as solidWeb from "@solidjs/web";
 import {
   getDelegatedRoot,
   insert,
-  installHostTagging,
   type JSX,
   registerDelegatedContainer,
   unregisterDelegatedContainer,
 } from "@solidjs/web";
 import { createEffect, createRenderEffect, createRoot, getOwner, runWithOwner } from "solid-js";
+
+// `@solidjs/web` only exports `installHostTagging` in its browser entry, not its
+// server entry. Dynamic lookup keeps the published ESM bundle importable in plain Node.
+const INSTALL_HOST_TAGGING_KEY = "installHostTagging";
+
+function callInstallHostTagging(): void {
+  const fn = (solidWeb as Record<string, unknown>)[INSTALL_HOST_TAGGING_KEY];
+  if (typeof fn === "function") {
+    (fn as () => void)();
+  }
+}
 
 /**
  * Mounts Solid children directly into an existing DOM host element (such as
@@ -33,7 +44,7 @@ export function HostPortal(props: { mount: Element; children: JSX.Element }): JS
 
       const dispose = runWithOwner(owner, () =>
         createRoot((disposeRoot) => {
-          installHostTagging();
+          callInstallHostTagging();
           insert(mount, () => props.children, endMarker, undefined, {
             host: () => treeMarker.parentNode,
           });

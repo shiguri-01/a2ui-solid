@@ -373,19 +373,107 @@ describe("A2uiSurface (A2UI v1.0)", () => {
     expect(hosts.map((h) => h.textContent)).toEqual(["id:a", "id:a#2"]);
   });
 
-  it("resolves raw ids for render-only implementations", () => {
+  it("resolves duplicate raw ids, explicit edge tokens, and excess calls cleanly for render-only implementations", async () => {
     const surface = setup();
-    const errors: unknown[] = [];
+    const errors: Array<{ code?: string }> = [];
     surface.onError.subscribe((e) => {
-      errors.push(e);
+      errors.push(e as { code?: string });
     });
-    add(surface, "root", "RawItem", { children: ["a", "a", "b"] });
-    add(surface, "a", "Text", { text: "alpha" });
+    add(surface, "root", "RawItem", { children: ["p", "p", "b"] });
+    add(surface, "p", "Probe", {});
     add(surface, "b", "Text", { text: "beta" });
 
     const { container } = renderSolid(() => <A2uiSurface surface={surface} />);
-    expect(container.textContent).toBe("alphaalphabeta");
+    const hosts = [...container.querySelectorAll(tagOf(ProbeImpl))] as SolidHostElement[];
+    expect(hosts).toHaveLength(2);
+    expect(hosts[0]?.node).not.toBe(hosts[1]?.node);
+    expect(hosts.map((h) => h.node?.instanceId)).toEqual(["p", "p#2"]);
+    expect(hosts.map((h) => h.textContent)).toEqual(["id:p", "id:p#2"]);
+    expect(container.textContent).toBe("id:pid:p#2beta");
     expect(errors).toEqual([]);
+
+    // Explicit edge token ("p#2") and excess calls beyond resolved references
+    const ExcessRaw: SolidComponentImplementation = {
+      name: "ExcessRaw",
+      schema: z.object({ children: ChildListSchema.optional() }),
+      render: (p) => (
+        <div>
+          <span data-testid="explicit">{p.buildChild("p#2")}</span>
+          <span data-testid="first">{p.buildChild("p")}</span>
+          <span data-testid="second">{p.buildChild("p")}</span>
+          <span data-testid="third">{p.buildChild("p")}</span>
+        </div>
+      ),
+    };
+    const excessCatalog = new Catalog<SolidCatalogComponent>("https://example.org/excess", "1.0", [
+      ExcessRaw,
+      ProbeImpl,
+    ]);
+    const excessSurface = new SurfaceModel<SolidCatalogComponent>("surf_excess", excessCatalog);
+    const excessErrors: Array<{ code?: string }> = [];
+    excessSurface.onError.subscribe((e) => {
+      excessErrors.push(e as { code?: string });
+    });
+    add(excessSurface, "root", "ExcessRaw", { children: ["p", "p"] });
+    add(excessSurface, "p", "Probe", {});
+
+    const { container: c2 } = renderSolid(() => <A2uiSurface surface={excessSurface} />);
+    expect(c2.querySelector('[data-testid="explicit"]')?.textContent).toBe("id:p#2");
+    expect(c2.querySelector('[data-testid="first"]')?.textContent).toBe("id:p");
+    expect(c2.querySelector('[data-testid="second"]')?.textContent).toBe("id:p#2");
+    expect(c2.querySelector('[data-testid="third"]')?.textContent).toBe("");
+    await waitFor(() => {
+      expect(excessErrors.filter((e) => e.code === "UNRESOLVED_CHILD_REFERENCE")).toHaveLength(1);
+    });
+  });
+
+  it("tracks removal and re-addition of optional set*-named action properties alongside synthesized setters", async () => {
+    const Actionable = createComponentImplementation(
+      {
+        name: "Actionable",
+        schema: z.object({
+          value: CommonSchemas.DynamicString.optional(),
+          setThing: CommonSchemas.Action.optional(),
+        }),
+      },
+      (p) => {
+        const setValue = (p.props as { setValue: (v: string) => void }).setValue;
+        return (
+          <div>
+            <span data-testid="value-setter">{typeof setValue}</span>
+            <span data-testid="value-text">{String(p.props.value ?? "")}</span>
+            <span data-testid="action-type">{typeof p.props.setThing}</span>
+          </div>
+        );
+      },
+    );
+    const catalog = new Catalog<SolidCatalogComponent>("https://example.org/actionable", "1.0", [
+      Actionable,
+    ]);
+    const surface = new SurfaceModel<SolidCatalogComponent>("surf_actionable", catalog);
+    add(surface, "root", "Actionable", {
+      value: "hello",
+      setThing: { event: { name: "do_thing" } },
+    });
+
+    const { container } = renderSolid(() => <A2uiSurface surface={surface} />);
+    const el = container.querySelector('[data-testid="action-type"]')!;
+    expect(container.querySelector('[data-testid="value-setter"]')?.textContent).toBe("function");
+    expect(container.querySelector('[data-testid="value-text"]')?.textContent).toBe("hello");
+    expect(el.textContent).toBe("function");
+
+    await actSolid(() => {
+      surface.componentsModel.get("root")!.properties = { value: "hello" };
+    });
+    expect(el.textContent).toBe("undefined");
+
+    await actSolid(() => {
+      surface.componentsModel.get("root")!.properties = {
+        value: "hello",
+        setThing: { event: { name: "do_thing_again" } },
+      };
+    });
+    expect(el.textContent).toBe("function");
   });
 
   it("reports an unmarked child reference after render settles", async () => {
@@ -615,5 +703,49 @@ describe("A2uiSurface (A2UI v1.0)", () => {
       setActive(s2);
     });
     expect(container.textContent).toBe("Surface 2");
+  });
+
+  it("supports class-based SolidComponentImplementation with prototype render and view methods", () => {
+    class ClassBasedCard implements SolidComponentImplementation {
+      readonly name = "ClassCard";
+      readonly schema = z.object({});
+      private readonly prefix = "ClassPrefix";
+
+      render() {
+        return <span data-testid="class-render">{`${this.prefix}:render`}</span>;
+      }
+    }
+
+    class ClassBasedViewCard implements SolidComponentImplementation {
+      readonly name = "ClassViewCard";
+      readonly schema = z.object({});
+      private readonly prefix = "ViewPrefix";
+
+      render() {
+        return null;
+      }
+
+      view() {
+        return <span data-testid="class-view">{`${this.prefix}:view`}</span>;
+      }
+    }
+
+    const classCatalog = new Catalog<SolidCatalogComponent>(
+      "https://example.org/class_impl",
+      "1.0",
+      [ColumnImpl, new ClassBasedCard(), new ClassBasedViewCard()],
+    );
+    const surface = new SurfaceModel<SolidCatalogComponent>("surf_class", classCatalog);
+    add(surface, "root", "Column", { children: ["c1", "c2"] });
+    add(surface, "c1", "ClassCard", {});
+    add(surface, "c2", "ClassViewCard", {});
+
+    const { container } = renderSolid(() => <A2uiSurface surface={surface} />);
+    expect(container.querySelector('[data-testid="class-render"]')?.textContent).toBe(
+      "ClassPrefix:render",
+    );
+    expect(container.querySelector('[data-testid="class-view"]')?.textContent).toBe(
+      "ViewPrefix:view",
+    );
   });
 });

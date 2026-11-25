@@ -4,13 +4,10 @@ import {
   NodeResolver,
   type SurfaceModel,
 } from "@a2ui/web_core";
-import { setMarkdownRenderer } from "@a2ui/web_core/universal";
 import type { JSX } from "@solidjs/web";
-import { type Accessor, createSignal, onCleanup, Show, untrack, useContext } from "solid-js";
+import { type Accessor, createSignal, onCleanup, Show, untrack } from "solid-js";
 
 import { prepareCatalogs } from "./catalog/to-web-component";
-import { MarkdownComponentContext, useMarkdownRenderer } from "./markdown-context";
-import { registerMarkdownHostRenderer } from "./markdown-hosts";
 import { HostedChildren, NodeElement, SurfaceContext } from "./node-view";
 import { createSignalValue } from "./reactivity";
 import type { SolidCatalogComponent } from "./types";
@@ -42,17 +39,6 @@ export function createA2uiSurfaces<T extends ComponentApi = SolidCatalogComponen
 
 function SurfaceInstance(props: A2uiSurfaceProps): JSX.Element {
   const surface = untrack(() => props.surface);
-
-  // Configure web_core's global markdown renderer synchronously during mount so
-  // it is in place before any basic catalog Lit `Text` element updates.
-  if (useContext(MarkdownComponentContext) !== null) {
-    onCleanup(registerMarkdownHostRenderer());
-  } else {
-    const markdownRenderer = useMarkdownRenderer();
-    if (markdownRenderer) {
-      setMarkdownRenderer(markdownRenderer);
-    }
-  }
 
   prepareCatalogs(surface);
   const onCreatedSub = surface.componentsModel.onCreated.subscribe(() => {

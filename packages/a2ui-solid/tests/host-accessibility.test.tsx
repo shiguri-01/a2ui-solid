@@ -261,4 +261,117 @@ describe("Solid host accessibility (A2UI v1.0)", () => {
       expect(input.hasAttribute("aria-describedby")).toBe(false);
     });
   });
+
+  it("passes accessibilityRef and validationErrorsRef to hand-written render-only implementations", () => {
+    const HandRenderOnly = {
+      name: "HandRenderOnly",
+      schema: z.object({
+        "@checks": CommonSchemas.Checkable.shape["@checks"],
+      }),
+      render: (p: {
+        accessibilityRef?: (el: Element | null) => void;
+        validationErrorsRef?: (el: Element | null) => void;
+      }) => (
+        <div>
+          <input data-testid="hand-input" ref={p.accessibilityRef} />
+          <div data-testid="hand-errors" ref={p.validationErrorsRef}>
+            Invalid
+          </div>
+        </div>
+      ),
+    };
+    const handCatalog = new Catalog<SolidCatalogComponent>("https://example.org/hand_a11y", "1.0", [
+      HandRenderOnly,
+    ]);
+    const surface = new SurfaceModel<SolidCatalogComponent>("surf_hand_a11y", handCatalog);
+    surface.dataModel.set("/ok", false);
+    surface.componentsModel.addComponent(
+      new ComponentModel(
+        "root",
+        "HandRenderOnly",
+        {
+          "@accessibility": { label: "Hand Input" },
+          "@checks": [{ condition: { "@path": "/ok" }, message: "Invalid" }],
+        },
+        handCatalog,
+      ),
+    );
+
+    const { container } = renderSolid(() => <A2uiSurface surface={surface} />);
+    const input = container.querySelector('[data-testid="hand-input"]')!;
+    const errors = container.querySelector('[data-testid="hand-errors"]')!;
+    expect(input.getAttribute("aria-label")).toBe("Hand Input");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(errors.id).not.toBe("");
+    expect(input.getAttribute("aria-describedby")).toBe(errors.id);
+    expect(host(container, "a2ui-solid-handrenderonly").hasAttribute("aria-label")).toBe(false);
+  });
+
+  it("clears accessibilityRef and restores host fallback when the target moves outside its host", async () => {
+    const surface = surfaceWith(
+      "moved_target",
+      new ComponentModel("root", "Field", { "@accessibility": { label: "Moved Label" } }, catalog),
+    );
+    const { container } = renderSolid(() => <A2uiSurface surface={surface} />);
+    const input = container.querySelector<HTMLInputElement>('[data-testid="input"]')!;
+    expect(input.getAttribute("aria-label")).toBe("Moved Label");
+
+    // Moving the element elsewhere in the document keeps `isConnected === true`
+    // while leaving the host's composed subtree.
+    const outside = document.createElement("div");
+    document.body.appendChild(outside);
+    try {
+      outside.appendChild(input);
+      await waitFor(() => {
+        expect(input.hasAttribute("aria-label")).toBe(false);
+        const field = host(container, "a2ui-solid-field");
+        expect(field.getAttribute("role")).toBe("group");
+        expect(field.getAttribute("aria-label")).toBe("Moved Label");
+      });
+    } finally {
+      outside.remove();
+    }
+  });
+
+  it("clears accessibilityRef and restores host fallback when a target inside a nested shadow root is removed", async () => {
+    let shadowInput: HTMLInputElement | null = null;
+    const ShadowField = createComponentImplementation(
+      { name: "ShadowField", schema: z.object({}) },
+      (p) => (
+        <div
+          ref={(wrapper) => {
+            const shadow = wrapper.attachShadow({ mode: "open" });
+            shadowInput = document.createElement("input");
+            shadow.appendChild(shadowInput);
+            p.accessibilityRef?.(shadowInput);
+          }}
+        />
+      ),
+    );
+    const shadowCatalog = new Catalog<SolidCatalogComponent>(
+      "https://example.org/shadow_a11y",
+      "1.0",
+      [ShadowField],
+    );
+    const shadowSurface = new SurfaceModel<SolidCatalogComponent>("surf_shadow", shadowCatalog);
+    shadowSurface.componentsModel.addComponent(
+      new ComponentModel(
+        "root",
+        "ShadowField",
+        { "@accessibility": { label: "Shadow Label" } },
+        shadowCatalog,
+      ),
+    );
+
+    const { container } = renderSolid(() => <A2uiSurface surface={shadowSurface} />);
+    expect(shadowInput!.getAttribute("aria-label")).toBe("Shadow Label");
+
+    shadowInput!.remove();
+    await waitFor(() => {
+      expect(shadowInput!.hasAttribute("aria-label")).toBe(false);
+      const shadowHost = host(container, "a2ui-solid-shadowfield");
+      expect(shadowHost.getAttribute("role")).toBe("group");
+      expect(shadowHost.getAttribute("aria-label")).toBe("Shadow Label");
+    });
+  });
 });

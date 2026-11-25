@@ -9,7 +9,12 @@ import type { JSX } from "@solidjs/web";
 import { type Component, createComponent, createSignal, onCleanup, Show, untrack } from "solid-js";
 
 import { getHostRefs, type HostRefs } from "./catalog/solid-host-element";
-import { createNodeView, createReactivePropsProxy, type NodeViewState } from "./node-view";
+import {
+  createNodeView,
+  createReactivePropsProxy,
+  getSynthesizedSetterKeys,
+  type NodeViewState,
+} from "./node-view";
 import { createLazyAccessor } from "./reactivity";
 import type {
   NodeViewProps,
@@ -58,6 +63,7 @@ export function createComponentImplementation<Api extends ComponentApi>(
   >,
 ): SolidComponentImplementation<Api["schema"]> {
   type Props = ResolveA2uiProps<InferredComponentApiSchemaType<Api>>;
+  const setterKeys = getSynthesizedSetterKeys(api.schema);
 
   const RenderWrapper: Component<SolidRenderProps> = (wrapperProps) => (
     <Show when={wrapperProps.context} keyed>
@@ -89,7 +95,7 @@ export function createComponentImplementation<Api extends ComponentApi>(
         });
 
         return createComponent(RenderComponent, {
-          props: createReactivePropsProxy<Props>(snapshot),
+          props: createReactivePropsProxy<Props>(snapshot, setterKeys),
           context,
           get buildChild() {
             return wrapperProps.buildChild;

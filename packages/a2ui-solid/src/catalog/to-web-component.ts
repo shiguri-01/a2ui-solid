@@ -10,17 +10,36 @@ import { SolidHostBase } from "./solid-host-element";
 
 const webComponentCache = new WeakMap<SolidComponentImplementation, WebComponentImplementation>();
 const preparedCatalogs = new WeakSet<Catalog<SolidCatalogComponent>>();
-const tagNameCounts = new Map<string, number>();
+const allocatedTagNames = new Set<string>();
+
+function sanitizeTagSegment(name: string): string {
+  const normalized = name
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return normalized || "component";
+}
+
+function isTagNameTaken(tagName: string): boolean {
+  return (
+    allocatedTagNames.has(tagName) ||
+    (typeof customElements !== "undefined" && customElements.get(tagName) !== undefined)
+  );
+}
 
 /**
- * `a2ui-solid-<name>`, with an incrementing suffix (`-2`, ...) when two
- * different implementations share a component name.
+ * Generates a valid, unique `a2ui-solid-<name>` custom element tag, appending
+ * `-2`, `-3`, ... until unused in both this module and `customElements`.
  */
 function computeTagName(name: string): string {
-  const baseTagName = `a2ui-solid-${name.toLowerCase()}`;
-  const count = (tagNameCounts.get(baseTagName) ?? 0) + 1;
-  tagNameCounts.set(baseTagName, count);
-  return count === 1 ? baseTagName : `${baseTagName}-${count}`;
+  const baseTagName = `a2ui-solid-${sanitizeTagSegment(name)}`;
+  let candidate = baseTagName;
+  let suffix = 2;
+  while (isTagNameTaken(candidate)) {
+    candidate = `${baseTagName}-${suffix++}`;
+  }
+  allocatedTagNames.add(candidate);
+  return candidate;
 }
 
 /**
@@ -40,8 +59,26 @@ export function toWebComponent<Schema extends ZodTypeAny = ZodTypeAny>(
     return cached as WebComponentImplementation<Schema>;
   }
 
-  const entry: WebComponentImplementation<Schema> = {
+  // Forward `render`, `view`, and API fields explicitly so class-based
+  // implementations keep prototype methods and getters when adapted.
+  const render = Object.hasOwn(implementation, "render")
+    ? implementation.render
+    : implementation.render.bind(implementation);
+  const view = implementation.view
+    ? Object.hasOwn(implementation, "view")
+      ? implementation.view
+      : implementation.view.bind(implementation)
+    : undefined;
+
+  const entry: SolidComponentImplementation<Schema> & WebComponentImplementation<Schema> = {
     ...implementation,
+    name: implementation.name,
+    schema: implementation.schema,
+    allowedParents: implementation.allowedParents,
+    allowedChildren: implementation.allowedChildren,
+    ...(implementation.metadata !== undefined ? { metadata: implementation.metadata } : {}),
+    render,
+    ...(view ? { view } : {}),
     tagName: computeTagName(implementation.name),
     // `customElements` refuses to define one class under two tag names.
     element: class extends SolidHostBase {},

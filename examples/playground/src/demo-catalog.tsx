@@ -6,6 +6,7 @@ import {
   createComponentImplementation,
   type SolidCatalogComponent,
 } from "a2ui-solid";
+import { createSignal, onCleanup, untrack } from "solid-js";
 import { z } from "zod";
 
 export const DEMO_CATALOG_ID = "https://a2ui-solid.dev/catalogs/demo/v1.json";
@@ -37,21 +38,30 @@ const StatusPill = createBinderlessComponentImplementation(
     }),
   },
   (p) => {
-    const label = String(p.context.componentModel.properties.label ?? "");
-    const tone = String(p.context.componentModel.properties.tone ?? "info");
+    const model = untrack(() => p.context.componentModel);
+    const readProps = () => ({
+      label: String(model.properties.label ?? ""),
+      tone: String(model.properties.tone ?? "info"),
+    });
+    const [pill, setPill] = createSignal(readProps(), { ownedWrite: true });
+    const sub = model.onUpdated.subscribe(() => {
+      setPill(readProps());
+    });
+    onCleanup(() => sub.unsubscribe());
+
     return (
       <span
         ref={p.accessibilityRef}
         class={[
           "demo-status-pill",
           {
-            "demo-status-pill--ok": tone === "ok",
-            "demo-status-pill--warn": tone === "warn",
-            "demo-status-pill--info": tone === "info",
+            "demo-status-pill--ok": pill().tone === "ok",
+            "demo-status-pill--warn": pill().tone === "warn",
+            "demo-status-pill--info": pill().tone === "info",
           },
         ]}
       >
-        {label}
+        {pill().label}
       </span>
     );
   },

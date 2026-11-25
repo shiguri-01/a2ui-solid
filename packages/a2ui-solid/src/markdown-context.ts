@@ -1,6 +1,11 @@
 import type { MarkdownRenderer } from "@a2ui/web_core";
 import { type Component, createContext, useContext } from "solid-js";
 
+/**
+ * Provides an HTML-returning Markdown renderer scoped to descendant
+ * `<A2uiSurface>` trees (delivered to Basic Catalog `Text` via Lit context
+ * without mutating the page-global renderer).
+ */
 export const MarkdownContext = createContext<MarkdownRenderer | null>(null);
 
 export function useMarkdownRenderer(): MarkdownRenderer | undefined {
@@ -18,9 +23,9 @@ export interface MarkdownComponentProps {
  * in place of the function `MarkdownContext` takes, which returns HTML.
  *
  * The component renders inside the app's Solid tree, below the `A2uiSurface` that
- * shows the `Text`, so it reads the app's context. When both contexts are given,
- * this one is used. web_core's `Text` reads one Markdown renderer for the whole
- * page, so give the component to every `A2uiSurface` on the page or to none.
+ * shows the `Text`, so it reads the app's context. Both contexts are scoped to
+ * their descendant `<A2uiSurface>` subtrees via Lit context; when both contexts
+ * are given, `MarkdownComponentContext` takes precedence.
  */
 export const MarkdownComponentContext = createContext<Component<MarkdownComponentProps> | null>(
   null,

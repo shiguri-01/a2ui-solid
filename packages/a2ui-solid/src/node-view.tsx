@@ -6,6 +6,7 @@ import {
   isWritable,
   type NodeProps,
   ResolvedBinding,
+  scrapeSchemaBehavior,
   type SurfaceModel,
 } from "@a2ui/web_core";
 import type { JSX } from "@solidjs/web";
@@ -14,15 +15,19 @@ import {
   createComponent,
   createContext,
   createMemo,
+  createSignal,
   For,
   getOwner,
+  onCleanup,
   onSettled,
   runWithOwner,
   Show,
   untrack,
   useContext,
 } from "solid-js";
+import type { ZodTypeAny } from "zod";
 
+import { getHostRefs } from "./catalog/solid-host-element";
 import { HostOwner, HostRegistry } from "./host-registry";
 import { HostPortal } from "./HostPortal";
 import { HostedMarkdown } from "./markdown-hosts";
@@ -67,9 +72,24 @@ function readBound<T extends object>(target: T, prop: PropertyKey): unknown {
 }
 
 const NOOP = () => {};
+const EMPTY_KEY_SET: ReadonlySet<string> = new Set();
 
-function isSetterProp(prop: PropertyKey): prop is string {
-  return typeof prop === "string" && prop.length > 3 && prop.startsWith("set");
+/**
+ * Returns the exact top-level `set*` keys synthesized by `@a2ui/web_core`
+ * for `DYNAMIC` schema properties.
+ */
+export function getSynthesizedSetterKeys(schema: ZodTypeAny | undefined): ReadonlySet<string> {
+  if (!schema) return EMPTY_KEY_SET;
+  const behavior = scrapeSchemaBehavior(schema);
+  if (behavior.type !== "OBJECT") return EMPTY_KEY_SET;
+
+  const keys = new Set<string>();
+  for (const [key, childBehavior] of Object.entries(behavior.shape)) {
+    if (childBehavior.type === "DYNAMIC") {
+      keys.add(`set${key.charAt(0).toUpperCase()}${key.slice(1)}`);
+    }
+  }
+  return keys;
 }
 
 const reportedUnresolved = new WeakMap<SurfaceModel<SolidCatalogComponent>, Set<string>>();
@@ -155,10 +175,12 @@ function toViewProps(
 /**
  * Fine-grained reactive Proxy over an `Accessor<Record<string, unknown>>`:
  * - Per-key `createMemo` owned by the component prevents unrelated prop updates.
- * - Synthesized `set*` setters return stable forwarding closures.
+ * - Explicitly identified synthesized `set*` setters return stable forwarding closures;
+ *   all other properties (including `set*`-named actions) remain reactively tracked.
  */
 export function createReactivePropsProxy<T = Record<string, unknown>>(
   getProps: Accessor<Record<string, unknown>>,
+  synthesizedSetterKeys: ReadonlySet<string> = EMPTY_KEY_SET,
 ): T {
   const owner = getOwner();
   const keyMemos = new Map<PropertyKey, Accessor<unknown>>();
@@ -176,7 +198,7 @@ export function createReactivePropsProxy<T = Record<string, unknown>>(
 
   return new Proxy({} as Record<string, unknown>, {
     get(_target, prop) {
-      if (isSetterProp(prop) && typeof untrack(() => getProps()[prop]) === "function") {
+      if (typeof prop === "string" && synthesizedSetterKeys.has(prop)) {
         let forwarder = setterForwarders.get(prop);
         if (!forwarder) {
           forwarder = (...args: unknown[]) => {
@@ -268,17 +290,77 @@ export function createNodeView(node: ComponentNode, buildChild: NodeBuildChild):
 
   const viewState = createMemo(() => {
     const index: ChildIndex = new Map();
-    return { viewProps: toViewProps(node, resolved(), index) as NodeProps, childIndex: index };
+    return {
+      viewProps: toViewProps(node, resolved(), index) as NodeProps,
+      childIndex: index,
+    };
   });
 
   const viewProps = createMemo(() => viewState().viewProps);
-  const reactiveProps = createReactivePropsProxy<NodeProps>(viewProps);
+  const reactiveProps = createReactivePropsProxy<NodeProps>(
+    viewProps,
+    getSynthesizedSetterKeys(node.impl?.schema),
+  );
 
-  const lookupRaw = (index: ChildIndex, id: string, basePath?: string): ChildLookupResult => {
-    const requested = basePath ?? node.dataPath;
+  // Track active raw-ID buildChild slots per (componentId, requestedPath) so
+  // duplicate references (e.g. children: ["a", "a"]) resolve to distinct
+  // ComponentNodes ("a", "a#2") instead of collapsing onto the first edge.
+  const rawSlots = new Map<string, symbol[]>();
+  const [rawSlotVersion, setRawSlotVersion] = createSignal(0, { ownedWrite: true });
+
+  const claimRawSlot = (slotKey: string): symbol => {
+    const token = Symbol();
+    let list = rawSlots.get(slotKey);
+    if (!list) {
+      list = [];
+      rawSlots.set(slotKey, list);
+    }
+    list.push(token);
+    if (getOwner()) {
+      onCleanup(() => {
+        const current = rawSlots.get(slotKey);
+        if (!current) return;
+        const idx = current.indexOf(token);
+        if (idx !== -1) current.splice(idx, 1);
+        if (current.length === 0) rawSlots.delete(slotKey);
+        setRawSlotVersion((v) => v + 1);
+      });
+    }
+    return token;
+  };
+
+  const lookupRaw = (
+    index: ChildIndex,
+    id: string,
+    requested: string,
+    slotKey: string,
+    slotToken: symbol,
+  ): ChildLookupResult => {
+    // Allow explicit edge tokens (node DOM id or disambiguated instanceId like "p#2").
+    const explicit =
+      index.get(id) ??
+      [...index.values()].find(
+        (child) => child.instanceId === id && child.instanceId !== child.componentId,
+      );
+    if (explicit && explicit.componentId !== id) {
+      return { kind: "node", node: explicit };
+    }
+
     const instances = [...index.values()].filter((child) => child.componentId === id);
-    const childNode = instances.find((child) => child.dataPath === requested);
-    if (childNode) return { kind: "node", node: childNode };
+    const matching = instances.filter((child) => child.dataPath === requested);
+    if (matching.length > 0) {
+      rawSlotVersion();
+      const slots = rawSlots.get(slotKey);
+      const occurrence = slots ? slots.indexOf(slotToken) : 0;
+      const childNode = occurrence >= 0 ? matching[occurrence] : undefined;
+      if (childNode) return { kind: "node", node: childNode };
+      return {
+        kind: "unresolved",
+        id,
+        requestedPath: requested,
+        detail: `only ${matching.length} resolved reference(s) exist for '${id}' at '${requested}'.`,
+      };
+    }
 
     const elsewhere = [...new Set(instances.map((child) => child.dataPath))];
     if (elsewhere.length > 0) {
@@ -297,11 +379,18 @@ export function createNodeView(node: ComponentNode, buildChild: NodeBuildChild):
   const makeBuildChild =
     (byToken: boolean) =>
     (id: string, basePath?: string): JSX.Element => {
+      const requested = basePath ?? node.dataPath;
+      const slotKey = JSON.stringify([id, requested]);
+      const slotToken = byToken ? undefined : claimRawSlot(slotKey);
+
       const lookup = createMemo<ChildLookupResult>(
         () => {
           const index = viewState().childIndex;
-          const byId = byToken ? index.get(id) : undefined;
-          return byId ? { kind: "node", node: byId } : lookupRaw(index, id, basePath);
+          if (byToken) {
+            const byId = index.get(id);
+            if (byId) return { kind: "node", node: byId };
+          }
+          return lookupRaw(index, id, requested, slotKey, slotToken ?? Symbol());
         },
         { equals: sameChildLookup },
       );
@@ -342,15 +431,19 @@ function RenderOnlyView(props: {
   impl: SolidComponentImplementation;
   buildChild: NodeBuildChild;
 }): JSX.Element {
+  const node = untrack(() => props.node);
   const viewState = createNodeView(
-    untrack(() => props.node),
+    node,
     untrack(() => props.buildChild),
   );
+  const refs = getHostRefs(node);
   return createComponent(
     untrack(() => props.impl.render),
     {
       context: viewState.context,
       buildChild: viewState.rawBuildChild,
+      accessibilityRef: refs.accessibilityRef,
+      validationErrorsRef: refs.validationErrorsRef,
       get metadata() {
         return viewState.metadata;
       },

@@ -1,6 +1,10 @@
 import { Catalog, ComponentModel, MessageProcessor, SurfaceModel } from "@a2ui/web_core";
 import { basicCatalog } from "@a2ui/web_core/catalogs/basic/v1";
-import type { A2uiWebComponentElement } from "@a2ui/web_core/universal";
+import {
+  A2uiLitElement,
+  type A2uiWebComponentElement,
+  type WebComponentImplementation,
+} from "@a2ui/web_core/universal";
 import { CommonSchemas, ComponentIdSchema } from "@a2ui/web_core/v1_0";
 import { createContext, createSignal, Errored, For, useContext } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -519,5 +523,120 @@ describe("A2UI v1.0 surface & universal basicCatalog", () => {
       expect(container.querySelector("a2ui-basic-column")).not.toBeNull();
       expect(container.textContent).toContain("Own catalog");
     });
+  });
+
+  it("allocates collision-free, valid custom-element tag names across overlapping component names", () => {
+    const first = createComponentImplementation(
+      { name: "CollisionItem", schema: z.object({}) },
+      () => <span>1</span>,
+    );
+    const second = createComponentImplementation(
+      { name: "CollisionItem", schema: z.object({}) },
+      () => <span>2</span>,
+    );
+    const explicitSuffix = createComponentImplementation(
+      { name: "CollisionItem-2", schema: z.object({}) },
+      () => <span>3</span>,
+    );
+    const specialChars = createComponentImplementation(
+      { name: "My / Weird Card!", schema: z.object({}) },
+      () => <span>4</span>,
+    );
+
+    const tags = [first, second, explicitSuffix, specialChars].map(
+      (impl) => toWebComponent(impl).tagName,
+    );
+    expect(new Set(tags).size).toBe(4);
+    expect(tags[0]).toBe("a2ui-solid-collisionitem");
+    expect(tags[1]).toBe("a2ui-solid-collisionitem-2");
+    expect(tags[2]).toBe("a2ui-solid-collisionitem-2-2");
+    expect(tags[3]).toBe("a2ui-solid-my-weird-card");
+
+    const collisionCatalog = new Catalog<SolidCatalogComponent>(
+      "https://example.org/collision_test",
+      "1.0",
+      [first, second, explicitSuffix, specialChars],
+    );
+    const surface = new SurfaceModel<SolidCatalogComponent>("surf_collision", collisionCatalog);
+    surface.componentsModel.addComponent(
+      new ComponentModel("root", "CollisionItem-2", {}, collisionCatalog),
+    );
+    const { container } = renderSolid(() => <A2uiSurface surface={surface} />);
+    expect(container.textContent).toBe("3");
+  });
+
+  it("ignores unrelated descendant _controller fields and disposes both light-DOM and shadow-DOM A2uiLitElement controllers on unmount", async () => {
+    class ShadowLeafElement extends A2uiLitElement {
+      override createRenderRoot() {
+        return this.shadowRoot ?? this.attachShadow({ mode: "open" });
+      }
+      override render() {
+        return null;
+      }
+    }
+
+    const ShadowLeafImpl: WebComponentImplementation = {
+      name: "ShadowLeaf",
+      schema: z.object({}),
+      tagName: "a2ui-test-shadow-leaf",
+      element: ShadowLeafElement,
+    };
+
+    let shadowInnerEl: ShadowLeafElement | undefined;
+    const WithForeignAndShadow = createComponentImplementation(
+      { name: "ForeignAndShadowBox", schema: z.object({ child: ComponentIdSchema.optional() }) },
+      (p) => (
+        <div>
+          <div
+            ref={(el) => {
+              (el as unknown as { _controller: AbortController })._controller =
+                new AbortController();
+            }}
+          />
+          <div
+            ref={(host) => {
+              const shadow = host.attachShadow({ mode: "open" });
+              if (!customElements.get(ShadowLeafImpl.tagName)) {
+                customElements.define(ShadowLeafImpl.tagName, ShadowLeafElement);
+              }
+              const leaf = document.createElement(ShadowLeafImpl.tagName) as ShadowLeafElement;
+              leaf.context = p.context;
+              shadow.appendChild(leaf);
+              shadowInnerEl = leaf;
+            }}
+          />
+          {p.props.child ? p.buildChild(p.props.child) : null}
+        </div>
+      ),
+    );
+
+    const testCatalog = new Catalog<SolidCatalogComponent>(
+      "https://example.org/controller_teardown",
+      "1.0",
+      [WithForeignAndShadow, Column, ShadowLeafImpl],
+    );
+    const surface = new SurfaceModel<SolidCatalogComponent>("surf_teardown", testCatalog);
+    surface.componentsModel.addComponent(
+      new ComponentModel("root", "ForeignAndShadowBox", { child: "col" }, testCatalog),
+    );
+    surface.componentsModel.addComponent(
+      new ComponentModel("col", "Column", { children: [] }, testCatalog),
+    );
+
+    const { container, unmount } = renderSolid(() => <A2uiSurface surface={surface} />);
+    await settleDom(container);
+    await shadowInnerEl?.updateComplete;
+
+    const colEl = container.querySelector("a2ui-basic-column") as unknown as A2uiLitElement;
+    expect(colEl.controller).toBeDefined();
+    expect(shadowInnerEl?.controller).toBeDefined();
+
+    const lightDisposeSpy = vi.spyOn(colEl.controller!, "dispose");
+    const shadowDisposeSpy = vi.spyOn(shadowInnerEl!.controller!, "dispose");
+
+    expect(() => unmount()).not.toThrow();
+    await actSolid(() => {});
+    expect(lightDisposeSpy).toHaveBeenCalledTimes(1);
+    expect(shadowDisposeSpy).toHaveBeenCalledTimes(1);
   });
 });

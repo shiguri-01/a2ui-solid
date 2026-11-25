@@ -107,7 +107,7 @@ describe("A2uiSurface markdown bridge (A2UI v1.0)", () => {
     });
   });
 
-  it("restores the previous renderer when the last surface unmounts", async () => {
+  it("never mutates the global renderer across mount and unmount of multiple MarkdownComponentContext surfaces", async () => {
     setMarkdownRenderer(hostRenderer);
     const kept = surfaceWith("mdc_kept", "kept");
     const removed = surfaceWith("mdc_removed", "removed");
@@ -125,10 +125,13 @@ describe("A2uiSurface markdown bridge (A2UI v1.0)", () => {
     await waitFor(() => {
       expect(container.querySelectorAll('[data-testid="chat-markdown"]')).toHaveLength(2);
     });
+    expect(getMarkdownRenderer()).toBe(hostRenderer);
 
     await actSolid(() => {
       setBoth(false);
     });
+    expect(getMarkdownRenderer()).toBe(hostRenderer);
+
     await actSolid(() => {
       kept.componentsModel.get("root")!.properties = { text: "still kept" };
     });
@@ -141,5 +144,74 @@ describe("A2uiSurface markdown bridge (A2UI v1.0)", () => {
 
     unmount();
     expect(getMarkdownRenderer()).toBe(hostRenderer);
+  });
+
+  it("isolates MarkdownContext, MarkdownComponentContext, and global fallback across concurrent surfaces", async () => {
+    setMarkdownRenderer(hostRenderer);
+    const componentSurface = surfaceWith("iso_comp", "solid md");
+    const htmlSurface = surfaceWith("iso_html", "html md");
+    const globalSurface = surfaceWith("iso_global", "global md");
+    const [showHtml, setShowHtml] = createSignal(true);
+
+    const { container } = renderSolid(() => (
+      <div>
+        <div data-testid="comp-pane">
+          <MarkdownComponentContext value={ChatMarkdown}>
+            <A2uiSurface surface={componentSurface} />
+          </MarkdownComponentContext>
+        </div>
+        <Show when={showHtml()}>
+          <div data-testid="html-pane">
+            <MarkdownContext value={renderMarkdown}>
+              <A2uiSurface surface={htmlSurface} />
+            </MarkdownContext>
+          </div>
+        </Show>
+        <div data-testid="global-pane">
+          <A2uiSurface surface={globalSurface} />
+        </div>
+      </div>
+    ));
+
+    await waitFor(() => {
+      expect(
+        container.querySelector('[data-testid="comp-pane"] [data-testid="chat-markdown"]')
+          ?.textContent,
+      ).toBe("solid md");
+      expect(container.querySelector('[data-testid="html-pane"] em')?.textContent).toBe("html md");
+      expect(container.querySelector('[data-testid="global-pane"] strong')?.textContent).toBe(
+        "global md",
+      );
+    });
+
+    // Global renderer is never mutated by surface-scoped contexts.
+    expect(getMarkdownRenderer()).toBe(hostRenderer);
+
+    // Updating the Solid-Markdown surface while the HTML-Markdown surface is mounted keeps Solid Markdown.
+    await actSolid(() => {
+      componentSurface.componentsModel.get("root")!.properties = { text: "still solid" };
+    });
+    await waitFor(() => {
+      expect(
+        container.querySelector('[data-testid="comp-pane"] [data-testid="chat-markdown"]')
+          ?.textContent,
+      ).toBe("still solid");
+    });
+
+    // Unmounting the HTML-Markdown surface leaves other surfaces and global renderer untouched.
+    await actSolid(() => {
+      setShowHtml(false);
+    });
+    expect(getMarkdownRenderer()).toBe(hostRenderer);
+
+    await actSolid(() => {
+      componentSurface.componentsModel.get("root")!.properties = { text: "after unmount" };
+    });
+    await waitFor(() => {
+      expect(
+        container.querySelector('[data-testid="comp-pane"] [data-testid="chat-markdown"]')
+          ?.textContent,
+      ).toBe("after unmount");
+    });
   });
 });

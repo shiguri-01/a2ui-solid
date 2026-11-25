@@ -1,14 +1,16 @@
 import type { MarkdownRenderer } from "@a2ui/web_core";
-import { getMarkdownRenderer, setMarkdownRenderer } from "@a2ui/web_core/universal";
 import type { JSX } from "@solidjs/web";
 import { For, Show, useContext } from "solid-js";
 
 import { type HostOwner, ownerAbove, OwnerRegistry } from "./host-registry";
 import { HostPortal } from "./HostPortal";
-import { MarkdownComponentContext } from "./markdown-context";
+import { MarkdownComponentContext, useMarkdownRenderer } from "./markdown-context";
 
 const MARKDOWN_HOST_TAG = "a2ui-solid-markdown";
 const MARKDOWN_ATTR = "data-markdown";
+
+/** Lit context key consumed by `@a2ui/web_core`'s Basic Catalog `Text`. */
+export const MARKDOWN_LIT_CONTEXT = Symbol.for("A2UIMarkdown");
 
 interface MarkdownHostEntry {
   readonly host: Element;
@@ -62,24 +64,16 @@ const renderMarkdownHost: MarkdownRenderer = async (markdown) => {
   return `<${MARKDOWN_HOST_TAG} ${MARKDOWN_ATTR}="${escapeAttribute(markdown)}"></${MARKDOWN_HOST_TAG}>`;
 };
 
-let hostRendererUsers = 0;
-let rendererBeforeHosts: MarkdownRenderer | undefined;
-
 /**
- * Registers `renderMarkdownHost` with web_core for a surface that has a
- * Markdown component, restoring the previous renderer when the last such
- * surface unmounts.
+ * Resolves the Markdown renderer scoped to the current Solid tree:
+ * `MarkdownComponentContext` takes precedence over `MarkdownContext`, and
+ * `undefined` leaves web_core's outer Lit context / global fallback untouched.
  */
-export function registerMarkdownHostRenderer(): () => void {
-  if (hostRendererUsers++ === 0) {
-    rendererBeforeHosts = getMarkdownRenderer();
+export function useEffectiveMarkdownRenderer(): MarkdownRenderer | undefined {
+  if (useContext(MarkdownComponentContext) !== null) {
+    return renderMarkdownHost;
   }
-  setMarkdownRenderer(renderMarkdownHost);
-  return () => {
-    if (--hostRendererUsers === 0 && getMarkdownRenderer() === renderMarkdownHost) {
-      setMarkdownRenderer(rendererBeforeHosts);
-    }
-  };
+  return useMarkdownRenderer();
 }
 
 /**
