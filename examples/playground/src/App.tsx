@@ -15,12 +15,11 @@ import {
   FORM_MESSAGES,
   type PresetId,
   REPEATER_MESSAGES,
-  STREAMING_DEFERRED_MESSAGES,
+  STREAMING_CHUNKS,
   STREAMING_INITIAL_MESSAGES,
 } from "./presets";
 
 const MAX_LOG_ENTRIES = 12;
-const STREAM_DELAY_MS = 650;
 
 interface LogEntry {
   readonly id: number;
@@ -45,15 +44,15 @@ export default function App() {
     formatDataModel(processor.model.getSurface(DEMO_SURFACE_ID)),
   );
   let nextLogId = 1;
-  let streamTimer: number | undefined;
+  let streamTimers: number[] = [];
 
-  const clearStreamTimer = () => {
-    if (streamTimer !== undefined) {
-      window.clearTimeout(streamTimer);
-      streamTimer = undefined;
+  const clearStreamTimers = () => {
+    for (const id of streamTimers) {
+      window.clearTimeout(id);
     }
+    streamTimers = [];
   };
-  onCleanup(clearStreamTimer);
+  onCleanup(clearStreamTimers);
 
   const pushLog = (kind: LogEntry["kind"], summary: string) => {
     setLogs((prev) => [{ id: nextLogId++, kind, summary }, ...prev].slice(0, MAX_LOG_ENTRIES));
@@ -87,7 +86,7 @@ export default function App() {
     messages: ProcessableMessage[],
     logMessage: string,
   ) => {
-    clearStreamTimer();
+    clearStreamTimers();
     setPreset(nextPreset);
     if (processor.model.getSurface(DEMO_SURFACE_ID)) {
       processor.processMessages([
@@ -119,14 +118,15 @@ export default function App() {
     resetSurface(
       "streaming",
       STREAMING_INITIAL_MESSAGES,
-      "Step 1: createSurface (deferred_card is still pending)",
+      "Chunk 1/4: createSurface with forward references",
     );
 
-    streamTimer = window.setTimeout(() => {
-      streamTimer = undefined;
-      processor.processMessages(STREAMING_DEFERRED_MESSAGES);
-      pushLog("stream", "Step 2: deferred_card arrived and upgraded in place");
-    }, STREAM_DELAY_MS);
+    streamTimers = STREAMING_CHUNKS.map((chunk) =>
+      window.setTimeout(() => {
+        processor.processMessages(chunk.messages);
+        pushLog("stream", chunk.log);
+      }, chunk.delayMs),
+    );
   };
 
   const presets: Array<{
@@ -155,39 +155,24 @@ export default function App() {
   return (
     <main class="workbench">
       <header class="workbench-header">
-        <div>
+        <div class="workbench-brand">
           <h1>a2ui-solid</h1>
-          <p class="workbench-subtitle">
-            Solid 2.0 renderer for A2UI v1.0 built on <code>@a2ui/web_core</code>
-          </p>
         </div>
-        <div class="workbench-controls">
-          <div class="tab-group" role="tablist" aria-label="Demo presets">
-            <For each={presets}>
-              {(item) => (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={preset() === item.id ? "true" : "false"}
-                  data-testid={`preset-${item.id}`}
-                  class={["tab-btn", { "tab-btn--active": preset() === item.id }]}
-                  onClick={item.onSelect}
-                >
-                  {item.label}
-                </button>
-              )}
-            </For>
-          </div>
-          <Show when={preset() === "repeater"}>
-            <button
-              type="button"
-              data-testid="append-item"
-              class="action-btn"
-              onClick={appendRepeaterTask}
-            >
-              + Append item
-            </button>
-          </Show>
+        <div class="tab-bar" role="tablist" aria-label="Demo presets">
+          <For each={presets}>
+            {(item) => (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={preset() === item.id ? "true" : "false"}
+                data-testid={`preset-${item.id}`}
+                class={["tab-btn", { "tab-btn--active": preset() === item.id }]}
+                onClick={item.onSelect}
+              >
+                {item.label}
+              </button>
+            )}
+          </For>
         </div>
       </header>
 
@@ -198,6 +183,40 @@ export default function App() {
               {(surface) => <A2uiSurface surface={surface} />}
             </For>
           </MarkdownContext>
+          <Show when={preset() === "repeater"}>
+            <div class="host-simulator">
+              <div class="host-simulator-meta">
+                <span class="host-simulator-label">Host simulator</span>
+                <span class="host-simulator-hint">
+                  Outside A2UI — pushes <code>updateDataModel</code> to <code>/tasks</code>
+                </span>
+              </div>
+              <button
+                type="button"
+                data-testid="append-item"
+                class="action-btn"
+                onClick={appendRepeaterTask}
+              >
+                + Append item
+              </button>
+            </div>
+          </Show>
+          <Show when={preset() === "streaming"}>
+            <div class="host-simulator">
+              <div class="host-simulator-meta">
+                <span class="host-simulator-label">Host simulator</span>
+                <span class="host-simulator-hint">Outside A2UI — replays 4 incremental chunks</span>
+              </div>
+              <button
+                type="button"
+                data-testid="replay-stream"
+                class="action-btn"
+                onClick={runStreamingDemo}
+              >
+                Replay stream
+              </button>
+            </div>
+          </Show>
         </section>
 
         <aside class="inspector-pane">

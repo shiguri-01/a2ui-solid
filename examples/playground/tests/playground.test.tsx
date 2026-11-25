@@ -46,9 +46,6 @@ describe("@a2ui-solid/playground", () => {
     await waitFor(() => {
       expect(container.querySelector("a2ui-basic-column")).not.toBeNull();
       expect(container.querySelector("a2ui-solid-metriccard")).not.toBeNull();
-      expect(container.querySelector("a2ui-solid-statuspill")?.textContent).toContain(
-        "Solid 2.0 + Basic Catalog",
-      );
       expect(container.textContent).toContain("Ada Lovelace");
     });
 

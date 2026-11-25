@@ -25,20 +25,13 @@ export const FORM_MESSAGES: ProcessableMessage[] = [
         {
           id: "root",
           component: "Column",
-          children: ["header_row", "intro", "metrics_row", "form_card", "actions_row"],
+          children: ["title", "intro", "metrics_row", "form_card", "actions_row"],
         },
-        { id: "header_row", component: "Row", children: ["title", "badge"] },
-        { id: "title", component: "Text", text: "## A2UI v1.0 × Solid 2.0" },
-        {
-          id: "badge",
-          component: "StatusPill",
-          label: "Solid 2.0 + Basic Catalog",
-          tone: "ok",
-        },
+        { id: "title", component: "Text", text: "## Reservation Form" },
         {
           id: "intro",
           component: "Text",
-          text: "Edit the fields below to see **fine-grained two-way data binding**, reactive validation, and custom Solid components rendered inside Universal Web Components.",
+          text: "Edit the fields below to test two-way data binding, validation, and custom Solid components.",
         },
         {
           id: "metrics_row",
@@ -178,35 +171,187 @@ export const STREAMING_INITIAL_MESSAGES: ProcessableMessage[] = [
     createSurface: {
       surfaceId: DEMO_SURFACE_ID,
       catalogId: DEMO_CATALOG_ID,
+      dataModel: {
+        chunks: 1,
+        totalChunks: 4,
+      },
       components: [
-        { id: "root", component: "Column", children: ["stream_title", "deferred_card"] },
+        {
+          id: "root",
+          component: "Column",
+          children: [
+            "stream_header",
+            "stream_summary",
+            "stream_metrics",
+            "deferred_card",
+            "stream_details",
+            "stream_action",
+          ],
+        },
+        {
+          id: "stream_header",
+          component: "Row",
+          children: ["stream_title", "stream_status"],
+        },
         { id: "stream_title", component: "Text", text: "## Progressive Streaming Demo" },
+        { id: "stream_status", component: "StatusPill", label: "Streaming 1/4...", tone: "warn" },
       ],
     },
   },
 ];
 
-export const STREAMING_DEFERRED_MESSAGES: ProcessableMessage[] = [
+export const STREAMING_CHUNKS: ReadonlyArray<{
+  readonly delayMs: number;
+  readonly log: string;
+  readonly messages: ProcessableMessage[];
+}> = [
   {
-    version: "1.0",
-    updateComponents: {
-      surfaceId: DEMO_SURFACE_ID,
-      components: [
-        {
-          id: "deferred_card",
-          component: "MetricCard",
-          title: "Deferred Component",
-          value: { "@path": "/status" },
+    delayMs: 350,
+    log: "Chunk 2/4: summary text arrived",
+    messages: [
+      {
+        version: "1.0",
+        updateComponents: {
+          surfaceId: DEMO_SURFACE_ID,
+          components: [
+            {
+              id: "stream_status",
+              component: "StatusPill",
+              label: "Streaming 2/4...",
+              tone: "warn",
+            },
+            {
+              id: "stream_summary",
+              component: "Text",
+              text: "Components referenced by `root` arrive incrementally and mount in place without remounting existing nodes.",
+            },
+          ],
         },
-      ],
-    },
+      },
+      {
+        version: "1.0",
+        updateDataModel: {
+          surfaceId: DEMO_SURFACE_ID,
+          path: "/chunks",
+          value: 2,
+        },
+      },
+    ],
   },
   {
-    version: "1.0",
-    updateDataModel: {
-      surfaceId: DEMO_SURFACE_ID,
-      path: "/status",
-      value: "Arrived in place without remounting root!",
-    },
+    delayMs: 700,
+    log: "Chunk 3/4: metrics row arrived",
+    messages: [
+      {
+        version: "1.0",
+        updateComponents: {
+          surfaceId: DEMO_SURFACE_ID,
+          components: [
+            {
+              id: "stream_status",
+              component: "StatusPill",
+              label: "Streaming 3/4...",
+              tone: "warn",
+            },
+            {
+              id: "stream_metrics",
+              component: "Row",
+              children: ["stream_m_chunks", "stream_m_latency", "stream_m_mounts"],
+            },
+            {
+              id: "stream_m_chunks",
+              component: "MetricCard",
+              title: "Chunks Received",
+              value: { "@call": "formatString", args: { value: "${/chunks} / ${/totalChunks}" } },
+            },
+            {
+              id: "stream_m_latency",
+              component: "MetricCard",
+              title: "Simulated Interval",
+              value: "350 ms",
+            },
+            {
+              id: "stream_m_mounts",
+              component: "MetricCard",
+              title: "Root Mounts",
+              value: "1 (preserved)",
+            },
+          ],
+        },
+      },
+      {
+        version: "1.0",
+        updateDataModel: {
+          surfaceId: DEMO_SURFACE_ID,
+          path: "/chunks",
+          value: 3,
+        },
+      },
+    ],
+  },
+  {
+    delayMs: 1050,
+    log: "Chunk 4/4: deferred card, details & action arrived",
+    messages: [
+      {
+        version: "1.0",
+        updateComponents: {
+          surfaceId: DEMO_SURFACE_ID,
+          components: [
+            { id: "stream_status", component: "StatusPill", label: "Complete", tone: "ok" },
+            {
+              id: "deferred_card",
+              component: "MetricCard",
+              title: "Deferred Component",
+              value: { "@path": "/status" },
+            },
+            { id: "stream_details", component: "Card", child: "stream_details_col" },
+            {
+              id: "stream_details_col",
+              component: "Column",
+              children: ["stream_details_heading", "stream_details_body"],
+            },
+            { id: "stream_details_heading", component: "Text", text: "### Stream Summary" },
+            {
+              id: "stream_details_body",
+              component: "Text",
+              text: "- Forward references in `root.children` resolved as each chunk landed\n- `StatusPill` updated reactively from `warn` to `ok`\n- Existing DOM nodes stayed mounted throughout",
+            },
+            {
+              id: "stream_action",
+              component: "Button",
+              child: "stream_action_label",
+              variant: "primary",
+              action: {
+                event: {
+                  name: "acknowledge_stream",
+                  context: {
+                    chunks: { "@path": "/chunks" },
+                    status: { "@path": "/status" },
+                  },
+                },
+              },
+            },
+            { id: "stream_action_label", component: "Text", text: "Acknowledge Stream" },
+          ],
+        },
+      },
+      {
+        version: "1.0",
+        updateDataModel: {
+          surfaceId: DEMO_SURFACE_ID,
+          path: "/chunks",
+          value: 4,
+        },
+      },
+      {
+        version: "1.0",
+        updateDataModel: {
+          surfaceId: DEMO_SURFACE_ID,
+          path: "/status",
+          value: "Arrived in place without remounting root!",
+        },
+      },
+    ],
   },
 ];
