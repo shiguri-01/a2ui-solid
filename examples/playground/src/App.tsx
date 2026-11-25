@@ -162,20 +162,30 @@ export default function App() {
           </p>
         </div>
         <div class="workbench-controls">
-          <For each={presets}>
-            {(item) => (
-              <button
-                data-testid={`preset-${item.id}`}
-                class={["tab-btn", { "tab-btn--active": preset() === item.id }]}
-                onClick={item.onSelect}
-              >
-                {item.label}
-              </button>
-            )}
-          </For>
+          <div class="tab-group" role="tablist" aria-label="Demo presets">
+            <For each={presets}>
+              {(item) => (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={preset() === item.id ? "true" : "false"}
+                  data-testid={`preset-${item.id}`}
+                  class={["tab-btn", { "tab-btn--active": preset() === item.id }]}
+                  onClick={item.onSelect}
+                >
+                  {item.label}
+                </button>
+              )}
+            </For>
+          </div>
           <Show when={preset() === "repeater"}>
-            <button data-testid="append-item" class="action-btn" onClick={appendRepeaterTask}>
-              + Append Item
+            <button
+              type="button"
+              data-testid="append-item"
+              class="action-btn"
+              onClick={appendRepeaterTask}
+            >
+              + Append item
             </button>
           </Show>
         </div>
@@ -191,14 +201,14 @@ export default function App() {
         </section>
 
         <aside class="inspector-pane">
-          <div class="inspector-card">
-            <h3>DataModel Snapshot</h3>
+          <section class="inspector-card">
+            <h2>DataModel Snapshot</h2>
             <pre class="code-block" data-testid="data-snapshot">
               {dataSnapshot()}
             </pre>
-          </div>
-          <div class="inspector-card">
-            <h3>Events &amp; Stream Log</h3>
+          </section>
+          <section class="inspector-card">
+            <h2>Events &amp; Stream Log</h2>
             <ul class="log-list" data-testid="event-log">
               <For each={logs()} fallback={<li class="muted">No events yet.</li>}>
                 {(entry) => (
@@ -209,7 +219,7 @@ export default function App() {
                 )}
               </For>
             </ul>
-          </div>
+          </section>
         </aside>
       </div>
     </main>

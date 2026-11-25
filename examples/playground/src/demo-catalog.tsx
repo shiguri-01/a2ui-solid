@@ -22,7 +22,10 @@ const MetricCard = createComponentImplementation(
     }),
   },
   (p) => (
-    <div class="demo-metric-card" style={{ "--metric-accent": p.props.accent ?? "#38bdf8" }}>
+    <div
+      class="demo-metric-card"
+      style={p.props.accent ? { "--metric-accent": p.props.accent } : undefined}
+    >
       <span class="demo-metric-title">{p.props.title}</span>
       <strong class="demo-metric-value">{p.props.value}</strong>
     </div>
