@@ -694,7 +694,7 @@ describe("A2UI v1.0 Basic Catalog — catalog structure, display, and layout com
       );
     });
 
-    it("opens Modal on trigger click, ignores clicks inside dialog content, and closes via close button or backdrop", () => {
+    it("opens Modal on trigger click, ignores clicks inside dialog content, and closes via close button or backdrop", async () => {
       const { byA2uiId } = mountA2uiSurface({
         processorOptions: { validationConfig: STRICT_VALIDATION },
         messages: [
@@ -720,29 +720,28 @@ describe("A2UI v1.0 Basic Catalog — catalog structure, display, and layout com
       });
 
       const modalHost = byA2uiId("root")!;
-      expect(modalHost.querySelector("[role='dialog']")).toBeNull();
+      expect(modalHost.querySelector("dialog")).toBeNull();
       expect(modalHost.textContent).not.toContain("Secret Modal Body");
 
       fireClick(byA2uiId("open_trigger")!);
-      const dialog = modalHost.querySelector<HTMLElement>("[role='dialog']")!;
+      const dialog = modalHost.querySelector("dialog")!;
       expect(dialog).not.toBeNull();
-      expect(dialog.getAttribute("aria-modal")).toBe("true");
+      expect(dialog.matches(":modal")).toBe(true);
       expect(dialog.getAttribute("aria-label")).toBe("Settings Dialog");
       expect(dialog.textContent).toContain("Secret Modal Body");
 
       fireClick(byA2uiId("dialog_body")!);
-      expect(modalHost.querySelector("[role='dialog']")).not.toBeNull();
+      expect(dialog.open).toBe(true);
 
       const closeBtn = dialog.querySelector<HTMLButtonElement>("button[aria-label='Close']")!;
       expect(closeBtn).not.toBeNull();
       fireClick(closeBtn);
-      expect(modalHost.querySelector("[role='dialog']")).toBeNull();
+      await expect.poll(() => modalHost.querySelector("dialog")).toBeNull();
 
       fireClick(byA2uiId("open_trigger")!);
-      const reopenedDialog = modalHost.querySelector<HTMLElement>("[role='dialog']")!;
-      const backdrop = reopenedDialog.parentElement!;
-      fireClick(backdrop);
-      expect(modalHost.querySelector("[role='dialog']")).toBeNull();
+      const reopenedDialog = modalHost.querySelector("dialog")!;
+      fireClick(reopenedDialog);
+      await expect.poll(() => modalHost.querySelector("dialog")).toBeNull();
     });
 
     it("renders Divider as <hr> and sets aria-orientation='vertical' only when axis is vertical", () => {

@@ -51,7 +51,8 @@ export const A2uiTabs: SolidComponentImplementation<
                 if (next === undefined) return;
                 event.preventDefault();
                 setSelected(next);
-                event.currentTarget.ownerDocument.getElementById(`${id}-${next}`)?.focus();
+                const tablist = event.currentTarget.parentElement;
+                tablist?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
               }}
             >
               {tab().title}
