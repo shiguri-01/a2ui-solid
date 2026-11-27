@@ -1,6 +1,6 @@
 import { Show } from "solid-js";
 
-import { Path, Span, Svg, useA2uiNode } from "../../../renderer";
+import { useA2uiNode } from "../../../renderer";
 import { commonRef, field, record } from "../../../schema";
 import { basicComponent, choices, componentSchema } from "../fields";
 
@@ -109,26 +109,26 @@ export const A2uiIcon = basicComponent("Icon", componentSchema({ name: iconName 
     <Show
       when={svgPath()}
       fallback={
-        <Span
+        <span
           ref={accessibilityTargetRef}
           class="material-icons"
           role={label() ? "img" : undefined}
           aria-hidden={label() ? undefined : "true"}
         >
           {ligature()}
-        </Span>
+        </span>
       }
     >
-      <Svg
-        ref={accessibilityTargetRef as (el: Element) => void}
+      <svg
+        ref={accessibilityTargetRef}
         width="24"
         height="24"
         viewBox="0 0 24 24"
         role={label() ? "img" : undefined}
         aria-hidden={label() ? undefined : "true"}
       >
-        <Path d={svgPath()} />
-      </Svg>
+        <path d={svgPath()} />
+      </svg>
     </Show>
   );
 });

@@ -13,7 +13,6 @@ import type {
 } from "../types";
 import { useAccessibility } from "./accessibility";
 import { NodeContext, SurfaceContext } from "./context";
-import { Div } from "./elements";
 import { flexAlignment, renderable, resolvedProps, staticDefaults } from "./props";
 import { fromA2uiSignal, subscribe } from "./signals";
 
@@ -34,9 +33,9 @@ function renderSurface(surface: SurfaceModel, props: A2uiSurfaceProps) {
   return (
     <SurfaceContext value={context}>
       <Show when={renderable(root())} fallback={props.fallback}>
-        <Div data-a2ui-surface={surface.id} class={props.class} style={props.style}>
+        <div data-a2ui-surface={surface.id} class={props.class} style={props.style}>
           <A2uiNode node={root()} />
-        </Div>
+        </div>
       </Show>
     </SurfaceContext>
   );
@@ -96,7 +95,7 @@ function renderNode(
     validationErrorsRef,
   };
   return (
-    <Div
+    <div
       ref={hostRef}
       data-a2ui-id={node.componentId}
       data-a2ui-component={node.type}
@@ -109,6 +108,6 @@ function renderNode(
       }}
     >
       <NodeContext value={context}>{createComponent(impl.render, props)}</NodeContext>
-    </Div>
+    </div>
   );
 }

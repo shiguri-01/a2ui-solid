@@ -340,7 +340,7 @@ export interface A2uiSurfaceContextValue {
 export interface A2uiNodeContextValue {
   readonly node: Accessor<ComponentNode>;
   readonly metadata: Accessor<A2uiMetadata | undefined>;
-  readonly accessibilityTargetRef: (element: HTMLElement) => void;
+  readonly accessibilityTargetRef: (element: Element) => void;
   readonly validationErrorsRef: (element: HTMLElement) => void;
 }
 

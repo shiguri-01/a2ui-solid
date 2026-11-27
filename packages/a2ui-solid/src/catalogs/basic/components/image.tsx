@@ -1,6 +1,6 @@
 import { sanitizeMediaUrl } from "@a2ui/web_core";
 
-import { Img, useA2uiNode } from "../../../renderer";
+import { useA2uiNode } from "../../../renderer";
 import { a2ui } from "../../../schema";
 import { basicComponent, choices, componentSchema } from "../fields";
 
@@ -18,7 +18,7 @@ export const A2uiImage = basicComponent(
   (props) => {
     const { accessibilityTargetRef } = useA2uiNode();
     return (
-      <Img
+      <img
         ref={accessibilityTargetRef}
         class={`a2ui-image a2ui-image-${props.variant}`}
         src={sanitizeMediaUrl(props.url)}

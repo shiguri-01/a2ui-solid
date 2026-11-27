@@ -1,6 +1,6 @@
 import { createEffect, createSignal, Show } from "solid-js";
 
-import { Em, Span, useA2uiNode, useMarkdownRenderer } from "../../../renderer";
+import { useA2uiNode, useMarkdownRenderer } from "../../../renderer";
 import { a2ui } from "../../../schema";
 import { basicComponent, choices, componentSchema } from "../fields";
 
@@ -47,17 +47,17 @@ export const A2uiText = basicComponent("Text", textSchema, (props) => {
     <Show
       when={props.variant === "caption"}
       fallback={
-        <Span ref={accessibilityTargetRef} role={role()}>
+        <span ref={accessibilityTargetRef} role={role()}>
           <Show when={html() !== undefined} fallback={props.text}>
             {/* oxlint-disable-next-line solid/no-innerhtml -- MarkdownRenderer supplies sanitized HTML. */}
-            <Span innerHTML={html()} />
+            <span innerHTML={html()} />
           </Show>
-        </Span>
+        </span>
       }
     >
-      <Em ref={accessibilityTargetRef} role={role()}>
+      <em ref={accessibilityTargetRef} role={role()}>
         {props.text}
-      </Em>
+      </em>
     </Show>
   );
 });

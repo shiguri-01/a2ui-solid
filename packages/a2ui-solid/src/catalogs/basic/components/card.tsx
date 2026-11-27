@@ -1,4 +1,4 @@
-import { A2uiNode, Div, useA2uiNode } from "../../../renderer";
+import { A2uiNode, useA2uiNode } from "../../../renderer";
 import { a2ui } from "../../../schema";
 import { basicComponent, componentSchema } from "../fields";
 
@@ -8,13 +8,13 @@ export const A2uiCard = basicComponent(
   (props) => {
     const { accessibilityTargetRef } = useA2uiNode();
     return (
-      <Div
+      <div
         ref={accessibilityTargetRef}
         class="a2ui-card"
         role={props["@accessibility"]?.label ? "region" : undefined}
       >
         <A2uiNode node={props.child} />
-      </Div>
+      </div>
     );
   },
 );

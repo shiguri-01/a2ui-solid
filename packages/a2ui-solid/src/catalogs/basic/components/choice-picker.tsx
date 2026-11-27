@@ -1,6 +1,6 @@
 import { createMemo, createSignal, createUniqueId, For, Show } from "solid-js";
 
-import { Button, Div, Input, Label, Span, useA2uiNode } from "../../../renderer";
+import { useA2uiNode } from "../../../renderer";
 import { a2ui } from "../../../schema";
 import {
   arrayOf,
@@ -48,17 +48,17 @@ export const A2uiChoicePicker = basicComponent(
     return (
       <>
         <Show when={props.label}>
-          <Span id={id}>{props.label}</Span>
+          <span id={id}>{props.label}</span>
         </Show>
         <Show when={props.filterable}>
-          <Input
+          <input
             type="search"
             aria-label="Filter options"
             value={filter()}
             onInput={(event) => setFilter(event.currentTarget.value)}
           />
         </Show>
-        <Div
+        <div
           ref={accessibilityTargetRef}
           role={multiple() || props.displayStyle === "chips" ? "group" : "radiogroup"}
           aria-labelledby={props.label ? id : undefined}
@@ -68,8 +68,8 @@ export const A2uiChoicePicker = basicComponent(
               <Show
                 when={props.displayStyle === "chips"}
                 fallback={
-                  <Label>
-                    <Input
+                  <label>
+                    <input
                       type={multiple() ? "checkbox" : "radio"}
                       name={multiple() ? undefined : id}
                       value={option().value}
@@ -77,20 +77,20 @@ export const A2uiChoicePicker = basicComponent(
                       onChange={(event) => choose(option().value, event.currentTarget.checked)}
                     />
                     {option().label}
-                  </Label>
+                  </label>
                 }
               >
-                <Button
+                <button
                   type="button"
                   aria-pressed={isSelected(option().value) ? "true" : "false"}
                   onClick={() => choose(option().value, !isSelected(option().value))}
                 >
                   {option().label}
-                </Button>
+                </button>
               </Show>
             )}
           </For>
-        </Div>
+        </div>
         <ValidationMessages validationResults={props.validationResults} />
       </>
     );

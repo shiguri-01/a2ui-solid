@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, createUniqueId, For } from "solid-js";
 
-import { A2uiNode, Button, Div, useA2uiNode } from "../../../renderer";
+import { A2uiNode, useA2uiNode } from "../../../renderer";
 import { a2ui } from "../../../schema";
 import { arrayOf, basicComponent, componentSchema } from "../fields";
 
@@ -22,10 +22,10 @@ export const A2uiTabs = basicComponent(
 
     return (
       <>
-        <Div ref={accessibilityTargetRef} role="tablist">
+        <div ref={accessibilityTargetRef} role="tablist">
           <For each={props.tabs} keyed={false}>
             {(tab, index) => (
-              <Button
+              <button
                 type="button"
                 role="tab"
                 id={id + "-" + index}
@@ -52,13 +52,13 @@ export const A2uiTabs = basicComponent(
                 }}
               >
                 {tab().title}
-              </Button>
+              </button>
             )}
           </For>
-        </Div>
-        <Div role="tabpanel" id={panelId} aria-labelledby={id + "-" + active()} tabindex={0}>
+        </div>
+        <div role="tabpanel" id={panelId} aria-labelledby={id + "-" + active()} tabindex={0}>
           <A2uiNode node={props.tabs[active()]?.child} />
-        </Div>
+        </div>
       </>
     );
   },
