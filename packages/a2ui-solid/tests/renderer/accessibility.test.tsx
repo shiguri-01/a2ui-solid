@@ -4,8 +4,8 @@ import { Show } from "solid-js";
 import * as v from "valibot";
 import { describe, expect, it } from "vite-plus/test";
 
-import { a2ui, BASIC_CATALOG_ID, createComponentImplementation, useA2uiNode } from "../src";
-import { mountA2uiSurface } from "./helpers";
+import { a2ui, BASIC_CATALOG_ID, createComponentImplementation, useA2uiNode } from "../../src";
+import { mountA2uiSurface } from "../helpers";
 
 describe("A2UI v1.0 Accessibility & ARIA Conformance", () => {
   describe("Host-level @accessibility.live and @accessibility.hidden (with inert focus blocking)", () => {

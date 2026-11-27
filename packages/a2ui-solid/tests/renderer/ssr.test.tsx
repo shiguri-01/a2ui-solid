@@ -3,8 +3,8 @@ import { resolve } from "node:path";
 
 import { describe, expect, it, vi } from "vite-plus/test";
 
-import { BASIC_CATALOG_ID, basicCatalog, isSolidComponentImplementation } from "../src";
-import { mountA2uiSurface } from "./helpers";
+import { BASIC_CATALOG_ID, basicCatalog, isSolidComponentImplementation } from "../../src";
+import { mountA2uiSurface } from "../helpers";
 
 describe("Native Solid DOM rendering and SSR / non-DOM import safety", () => {
   it("renders standard light-DOM HTML elements without Custom Elements or Shadow DOM", () => {
@@ -71,7 +71,7 @@ describe("Native Solid DOM rendering and SSR / non-DOM import safety", () => {
   });
 
   it("can be imported in a pure Node process where window, document, HTMLElement, and customElements are undefined", () => {
-    const pkgDir = resolve(import.meta.dirname, "..");
+    const pkgDir = resolve(import.meta.dirname, "../..");
     const script = `
       delete globalThis.window;
       delete globalThis.document;

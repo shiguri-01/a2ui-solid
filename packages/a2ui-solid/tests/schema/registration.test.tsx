@@ -21,8 +21,8 @@ import {
   createFunctionImplementation,
   isSolidComponentImplementation,
   type SolidComponentImplementation,
-} from "../src";
-import { fireClick, fireInput, mountA2uiSurface } from "./helpers";
+} from "../../src";
+import { fireClick, fireInput, mountA2uiSurface } from "../helpers";
 
 describe("Standard JSON Schema component and function registration", () => {
   describe("compile-time type inference", () => {

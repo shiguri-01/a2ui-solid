@@ -9,8 +9,8 @@ import {
   isSolidComponentImplementation,
   type MarkdownRenderer,
   SOLID_BASIC_COMPONENTS,
-} from "../src";
-import { fireClick, mountA2uiSurface, mountJsx } from "./helpers";
+} from "../../../src";
+import { fireClick, mountA2uiSurface, mountJsx } from "../../helpers";
 
 const EXPECTED_V1_BASIC_COMPONENTS = [
   "Text",
