@@ -1,12 +1,15 @@
+import { fileURLToPath } from "node:url";
+
 import solid from "@solidjs/vite-plugin";
-import { defineConfig, lazyPlugins } from "vite-plus";
+import { defineConfig } from "vite-plus";
+import { playwright } from "vite-plus/test/browser-playwright";
 
 const deps = {
   neverBundle: [/^@a2ui\//, /^@solidjs\//, /^@standard-schema\//, "dompurify", "solid-js"],
 };
+const nodeTests = ["tests/renderer/ssr.test.tsx"];
 
 export default defineConfig({
-  plugins: lazyPlugins(() => [solid()]),
   pack: [
     {
       entry: { index: "src/index.ts" },
@@ -41,7 +44,39 @@ export default defineConfig({
     },
   ],
   test: {
-    environment: "jsdom",
-    include: ["tests/**/*.test.{ts,tsx}"],
+    projects: [
+      {
+        plugins: [solid()],
+        resolve: {
+          alias: {
+            "@a2ui-examples": fileURLToPath(
+              new URL(
+                "./v1_0/schemas/catalogs/basic/examples",
+                import.meta.resolve("@a2ui/web_core"),
+              ),
+            ),
+          },
+        },
+        test: {
+          name: "dom",
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright(),
+            instances: [{ browser: "chromium" }],
+          },
+          include: ["tests/**/*.test.{ts,tsx}"],
+          exclude: nodeTests,
+        },
+      },
+      {
+        plugins: [solid()],
+        test: {
+          name: "node",
+          environment: "node",
+          include: nodeTests,
+        },
+      },
+    ],
   },
 });

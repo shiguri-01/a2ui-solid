@@ -1,7 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-
+import loginFormFixture from "@a2ui-examples/login-form.json?raw";
+import scaffoldIncrementalFixture from "@a2ui-examples/scaffold-incremental.json?raw";
 import {
   A2uiRecursionError,
   AgentFunction,
@@ -10,6 +8,7 @@ import {
   computed as coreComputed,
   getValue as getCoreValue,
   type OutboundActionMessage,
+  type ProcessableMessage,
   RELAXED_VALIDATION,
   setValue as setCoreValue,
   signal as coreSignal,
@@ -29,27 +28,6 @@ import {
   useA2uiNode,
 } from "../../src";
 import { fireClick, fireInput, mountA2uiSurface } from "../helpers";
-
-const require = createRequire(import.meta.url);
-
-function findPackageRoot(entryPath: string): string {
-  let dir = dirname(entryPath);
-  while (!existsSync(join(dir, "package.json"))) {
-    const parent = dirname(dir);
-    if (parent === dir) {
-      throw new Error(`Could not locate package root from ${entryPath}`);
-    }
-    dir = parent;
-  }
-  return dir;
-}
-
-const webCoreDir = findPackageRoot(require.resolve("@a2ui/web_core"));
-
-function loadBasicExample(filename: string): { messages: unknown[] } {
-  const filePath = join(webCoreDir, "src/v1_0/schemas/catalogs/basic/examples", filename);
-  return JSON.parse(readFileSync(filePath, "utf8")) as { messages: unknown[] };
-}
 
 describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained Solid reactivity", () => {
   describe("fromA2uiSignal reactive bridge", () => {
@@ -727,7 +705,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
 
   describe("Official A2UI v1.0 specification example fixtures (end-to-end)", () => {
     it("executes official login-form.json fixture end-to-end: validation errors, reactive enablement, and action dispatch", () => {
-      const loginFormExample = loadBasicExample("login-form.json");
+      const loginFormExample = JSON.parse(loginFormFixture) as { messages: ProcessableMessage[] };
       const actions: Array<{ name: string; context: Record<string, unknown> }> = [];
       const { byA2uiId } = mountA2uiSurface({
         surfaceId: "gallery-login-form",
@@ -735,7 +713,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
         actionHandler: (a) => {
           actions.push({ name: a.name, context: a.context });
         },
-        messages: loginFormExample.messages as never,
+        messages: loginFormExample.messages,
       });
 
       const emailInput = byA2uiId("email_field")!.querySelector("input")!;
@@ -766,7 +744,9 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
     });
 
     it("executes official scaffold-incremental.json streaming fixture step-by-step", () => {
-      const scaffoldIncrementalExample = loadBasicExample("scaffold-incremental.json");
+      const scaffoldIncrementalExample = JSON.parse(scaffoldIncrementalFixture) as {
+        messages: ProcessableMessage[];
+      };
       const actions: Array<{ name: string; context: Record<string, unknown> }> = [];
       const { allByA2uiId, send } = mountA2uiSurface({
         surfaceId: "gallery-incremental",
@@ -776,7 +756,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
       });
 
       for (const message of scaffoldIncrementalExample.messages) {
-        send([message as never]);
+        send([message]);
       }
 
       const titles = allByA2uiId("rc_title").map((el) => el.textContent?.trim());
