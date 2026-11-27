@@ -1,64 +1,87 @@
-import { createSignal, Show } from "solid-js";
+import { ModalApi } from "@a2ui/web_core/catalogs/basic/v1";
+import { createEffect, createSignal, Show } from "solid-js";
 
 import { A2uiNode, useA2uiNode } from "../../../renderer";
-import { a2ui } from "../../../schema";
-import { basicComponent, componentSchema } from "../fields";
+import { createComponentImplementation } from "../../../schema";
+import type { A2uiChildRef, ResolveSolidProps, SolidComponentImplementation } from "../../../types";
 
-export const A2uiModal = basicComponent(
+const interactiveTypes = new Set([
+  "Button",
+  "TextField",
+  "CheckBox",
+  "ChoicePicker",
+  "Slider",
+  "DateTimeInput",
+  "Tabs",
   "Modal",
-  componentSchema({
-    trigger: a2ui.child(),
-    content: a2ui.child(),
-  }),
-  (props) => {
-    const { accessibilityTargetRef } = useA2uiNode();
-    const [open, setOpen] = createSignal(false);
-    return (
-      <>
-        <Show
-          when={props.trigger?.type === "Button"}
-          fallback={
-            <button type="button" onClick={() => setOpen(true)}>
-              <A2uiNode node={props.trigger} />
-            </button>
+]);
+
+export const A2uiModal: SolidComponentImplementation<
+  ResolveSolidProps<{
+    trigger: A2uiChildRef;
+    content: A2uiChildRef;
+  }>
+> = createComponentImplementation(ModalApi, (props) => {
+  const { accessibilityTargetRef } = useA2uiNode();
+  const [open, setOpen] = createSignal(false);
+  const interactive = () =>
+    Boolean(props.trigger?.type && interactiveTypes.has(props.trigger.type));
+
+  createEffect(
+    () => open(),
+    (isOpen) => {
+      if (!isOpen || typeof document === "undefined") return;
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.key === "Escape") setOpen(false);
+      };
+      document.addEventListener("keydown", onKeyDown);
+      return () => document.removeEventListener("keydown", onKeyDown);
+    },
+  );
+
+  return (
+    <>
+      <div
+        role={interactive() ? undefined : "button"}
+        tabindex={interactive() ? undefined : 0}
+        onClick={() => setOpen(true)}
+        onKeyDown={(event) => {
+          if (!interactive() && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault();
+            setOpen(true);
           }
+        }}
+      >
+        <A2uiNode node={props.trigger} />
+      </div>
+      <Show when={open()}>
+        <div
+          class="a2ui-modal-backdrop"
+          style={{
+            position: "fixed",
+            inset: 0,
+            display: "grid",
+            "place-items": "center",
+            "background-color": "rgb(0 0 0 / 40%)",
+            "z-index": 1,
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setOpen(false);
+          }}
         >
-          <div onClick={() => setOpen(true)}>
-            <A2uiNode node={props.trigger} />
-          </div>
-        </Show>
-        <Show when={open()}>
           <div
-            class="a2ui-modal-backdrop"
-            style={{
-              position: "fixed",
-              inset: 0,
-              display: "grid",
-              "place-items": "center",
-              "background-color": "rgb(0 0 0 / 40%)",
-              "z-index": 1,
-            }}
-            onClick={(event) => {
-              if (event.target === event.currentTarget) setOpen(false);
-            }}
+            ref={accessibilityTargetRef()}
+            role="dialog"
+            aria-modal="true"
+            style={{ background: "Canvas", color: "CanvasText", padding: "1rem" }}
           >
-            <div
-              ref={accessibilityTargetRef}
-              role="dialog"
-              aria-modal="true"
-              style={{ background: "Canvas", color: "CanvasText", padding: "1rem" }}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") setOpen(false);
-              }}
-            >
-              <button type="button" aria-label="Close" onClick={() => setOpen(false)}>
-                ×
-              </button>
-              <A2uiNode node={props.content} />
-            </div>
+            <button type="button" aria-label="Close" onClick={() => setOpen(false)}>
+              ×
+            </button>
+            <A2uiNode node={props.content} />
           </div>
-        </Show>
-      </>
-    );
-  },
-);
+        </div>
+      </Show>
+    </>
+  );
+});

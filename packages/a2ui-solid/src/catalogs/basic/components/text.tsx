@@ -1,15 +1,20 @@
+import { TextApi } from "@a2ui/web_core/catalogs/basic/v1";
 import { createEffect, createSignal, Show } from "solid-js";
 
 import { useA2uiNode, useMarkdownRenderer } from "../../../renderer";
-import { a2ui } from "../../../schema";
-import { basicComponent, choices, componentSchema } from "../fields";
+import { createComponentImplementation } from "../../../schema";
+import type {
+  A2uiDynamicString,
+  ResolveSolidProps,
+  SolidComponentImplementation,
+} from "../../../types";
 
-const textSchema = componentSchema({
-  text: a2ui.dynamicString(),
-  variant: a2ui.optional(choices("body", "caption"), "body"),
-});
-
-export const A2uiText = basicComponent("Text", textSchema, (props) => {
+export const A2uiText: SolidComponentImplementation<
+  ResolveSolidProps<{
+    text: A2uiDynamicString;
+    variant?: "body" | "caption";
+  }>
+> = createComponentImplementation(TextApi, (props) => {
   const markdownRenderer = useMarkdownRenderer();
   const { accessibilityTargetRef } = useA2uiNode();
   const [html, setHtml] = createSignal<string>();
@@ -47,7 +52,7 @@ export const A2uiText = basicComponent("Text", textSchema, (props) => {
     <Show
       when={props.variant === "caption"}
       fallback={
-        <span ref={accessibilityTargetRef} role={role()}>
+        <span ref={accessibilityTargetRef()} role={role()}>
           <Show when={html() !== undefined} fallback={props.text}>
             {/* oxlint-disable-next-line solid/no-innerhtml -- MarkdownRenderer supplies sanitized HTML. */}
             <span innerHTML={html()} />
@@ -55,7 +60,7 @@ export const A2uiText = basicComponent("Text", textSchema, (props) => {
         </span>
       }
     >
-      <em ref={accessibilityTargetRef} role={role()}>
+      <em ref={accessibilityTargetRef()} role={role()}>
         {props.text}
       </em>
     </Show>

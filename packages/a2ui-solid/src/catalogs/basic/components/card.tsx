@@ -1,11 +1,11 @@
-import { A2uiNode, useA2uiNode } from "../../../renderer";
-import { a2ui } from "../../../schema";
-import { basicComponent, componentSchema } from "../fields";
+import { CardApi } from "@a2ui/web_core/catalogs/basic/v1";
 
-export const A2uiCard = basicComponent(
-  "Card",
-  componentSchema({ child: a2ui.child() }),
-  (props) => {
+import { A2uiNode, useA2uiNode } from "../../../renderer";
+import { createComponentImplementation } from "../../../schema";
+import type { A2uiChildRef, ResolveSolidProps, SolidComponentImplementation } from "../../../types";
+
+export const A2uiCard: SolidComponentImplementation<ResolveSolidProps<{ child: A2uiChildRef }>> =
+  createComponentImplementation(CardApi, (props) => {
     const { accessibilityTargetRef } = useA2uiNode();
     return (
       <div
@@ -16,5 +16,4 @@ export const A2uiCard = basicComponent(
         <A2uiNode node={props.child} />
       </div>
     );
-  },
-);
+  });

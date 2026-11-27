@@ -1,92 +1,14 @@
+import { IconApi } from "@a2ui/web_core/catalogs/basic/v1";
 import { Show } from "solid-js";
 
 import { useA2uiNode } from "../../../renderer";
-import { commonRef, field, record } from "../../../schema";
-import { basicComponent, choices, componentSchema } from "../fields";
-
-const icons = choices(
-  "accountCircle",
-  "add",
-  "arrowBack",
-  "arrowForward",
-  "attachFile",
-  "calendarToday",
-  "call",
-  "camera",
-  "check",
-  "close",
-  "delete",
-  "download",
-  "edit",
-  "event",
-  "error",
-  "fastForward",
-  "favorite",
-  "favoriteOff",
-  "folder",
-  "help",
-  "home",
-  "info",
-  "locationOn",
-  "lock",
-  "lockOpen",
-  "mail",
-  "menu",
-  "moreVert",
-  "moreHoriz",
-  "notificationsOff",
-  "notifications",
-  "pause",
-  "payment",
-  "person",
-  "phone",
-  "photo",
-  "play",
-  "print",
-  "refresh",
-  "rewind",
-  "search",
-  "send",
-  "settings",
-  "share",
-  "shoppingCart",
-  "skipNext",
-  "skipPrevious",
-  "star",
-  "starHalf",
-  "starOff",
-  "stop",
-  "upload",
-  "visibility",
-  "visibilityOff",
-  "volumeDown",
-  "volumeMute",
-  "volumeOff",
-  "volumeUp",
-  "warning",
-);
-
-const iconName = field<string | { svgPath: string }>(
-  {
-    anyOf: [
-      icons["~standard"].jsonSchema.output({ target: "draft-2020-12" }),
-      {
-        type: "object",
-        properties: { svgPath: commonRef("DynamicString") },
-        required: ["svgPath"],
-        additionalProperties: false,
-      },
-      commonRef("DataBinding"),
-    ],
-  },
-  (value) => {
-    if (typeof value === "string") {
-      const result = icons["~standard"].validate(value);
-      return !(result instanceof Promise) && !result.issues;
-    }
-    return record(value) && (Object.hasOwn(value, "svgPath") || typeof value["@path"] === "string");
-  },
-);
+import { createComponentImplementation } from "../../../schema";
+import type {
+  A2uiDataBinding,
+  A2uiDynamicString,
+  ResolveSolidProps,
+  SolidComponentImplementation,
+} from "../../../types";
 
 const iconOverrides: Record<string, string> = {
   favoriteOff: "favorite_border",
@@ -95,14 +17,21 @@ const iconOverrides: Record<string, string> = {
   rewind: "fast_rewind",
 };
 
-export const A2uiIcon = basicComponent("Icon", componentSchema({ name: iconName }), (props) => {
+export const A2uiIcon: SolidComponentImplementation<
+  ResolveSolidProps<{
+    name: string | { svgPath: A2uiDynamicString } | A2uiDataBinding;
+  }>
+> = createComponentImplementation(IconApi, (props) => {
   const { accessibilityTargetRef } = useA2uiNode();
   const label = () => props["@accessibility"]?.label;
-  const svgPath = () => (typeof props.name === "object" ? props.name?.svgPath : undefined);
+  const svgPath = () =>
+    typeof props.name === "object" && typeof props.name?.svgPath === "string"
+      ? props.name.svgPath
+      : undefined;
   const ligature = () =>
     typeof props.name === "string"
       ? (iconOverrides[props.name] ??
-        props.name.replace(/[A-Z]/g, (letter) => "_" + letter.toLowerCase()))
+        props.name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`))
       : "";
 
   return (
@@ -110,7 +39,7 @@ export const A2uiIcon = basicComponent("Icon", componentSchema({ name: iconName 
       when={svgPath()}
       fallback={
         <span
-          ref={accessibilityTargetRef}
+          ref={accessibilityTargetRef()}
           class="material-icons"
           role={label() ? "img" : undefined}
           aria-hidden={label() ? undefined : "true"}
@@ -120,7 +49,7 @@ export const A2uiIcon = basicComponent("Icon", componentSchema({ name: iconName 
       }
     >
       <svg
-        ref={accessibilityTargetRef}
+        ref={accessibilityTargetRef()}
         width="24"
         height="24"
         viewBox="0 0 24 24"

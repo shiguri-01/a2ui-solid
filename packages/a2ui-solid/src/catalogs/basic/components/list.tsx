@@ -1,36 +1,39 @@
+import { ListApi } from "@a2ui/web_core/catalogs/basic/v1";
 import { For } from "solid-js";
 
 import { A2uiNode, flexAlignment, renderable, useA2uiNode } from "../../../renderer";
-import { a2ui } from "../../../schema";
-import { alignField, basicComponent, choices, componentSchema } from "../fields";
+import { createComponentImplementation } from "../../../schema";
+import type {
+  A2uiChildListRef,
+  ResolveSolidProps,
+  SolidComponentImplementation,
+} from "../../../types";
 
-export const A2uiList = basicComponent(
-  "List",
-  componentSchema({
-    children: a2ui.childList(),
-    direction: a2ui.optional(choices("vertical", "horizontal"), "vertical"),
-    align: alignField,
-  }),
-  (props) => {
-    const { accessibilityTargetRef } = useA2uiNode();
-    return (
-      <div
-        ref={accessibilityTargetRef}
-        role="list"
-        style={{
-          display: "flex",
-          "flex-direction": props.direction === "horizontal" ? "row" : "column",
-          "align-items": flexAlignment(props.align),
-        }}
-      >
-        <For each={props.children?.filter(renderable)}>
-          {(node) => (
-            <div role="listitem">
-              <A2uiNode node={node} />
-            </div>
-          )}
-        </For>
-      </div>
-    );
-  },
-);
+export const A2uiList: SolidComponentImplementation<
+  ResolveSolidProps<{
+    children: A2uiChildListRef;
+    direction?: "vertical" | "horizontal";
+    align?: "start" | "center" | "end" | "stretch";
+  }>
+> = createComponentImplementation(ListApi, (props) => {
+  const { accessibilityTargetRef } = useA2uiNode();
+  return (
+    <div
+      ref={accessibilityTargetRef}
+      role="list"
+      style={{
+        display: "flex",
+        "flex-direction": props.direction === "horizontal" ? "row" : "column",
+        "align-items": flexAlignment(props.align),
+      }}
+    >
+      <For each={props.children?.filter(renderable)}>
+        {(node) => (
+          <div role="listitem">
+            <A2uiNode node={node} />
+          </div>
+        )}
+      </For>
+    </div>
+  );
+});

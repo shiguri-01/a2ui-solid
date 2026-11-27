@@ -14,7 +14,10 @@ export function subscribe<T>(source: A2uiCoreSignal<T>, update: (value: T) => vo
 }
 
 export function fromA2uiSignal<T>(signal: A2uiCoreSignal<T>): Accessor<T> {
-  const [value, setValue] = createSignal<T>(() => peekValue(signal));
-  subscribe(signal, (next) => setValue(() => next));
-  return value;
+  const [box, setBox] = createSignal(
+    { value: peekValue(signal) },
+    { equals: (a, b) => Object.is(a.value, b.value) },
+  );
+  subscribe(signal, (value) => setBox({ value }));
+  return () => box().value;
 }
