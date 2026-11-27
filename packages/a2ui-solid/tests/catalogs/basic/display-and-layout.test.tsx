@@ -116,7 +116,7 @@ describe("A2UI v1.0 Basic Catalog — catalog structure, display, and layout com
       expect(captionHost.querySelector("em")).not.toBeNull();
     });
 
-    it("renders Markdown asynchronously for body text, skips caption variant, and discards stale out-of-order promises", async () => {
+    it("sanitizes body Markdown, skips captions, and discards out-of-order results", async () => {
       const resolvers = new Map<string, (html: string) => void>();
 
       const { byA2uiId, send } = mountA2uiSurface({
@@ -154,11 +154,9 @@ describe("A2UI v1.0 Basic Catalog — catalog structure, display, and layout com
         ],
       });
 
-      // Caption variant never calls markdownRenderer
       expect(resolvers.has("**not markdown**")).toBe(false);
       expect(byA2uiId("md_caption")?.textContent).toBe("**not markdown**");
 
-      // Trigger a second update BEFORE the first promise settles
       send([
         {
           version: "1.0",
@@ -170,16 +168,19 @@ describe("A2UI v1.0 Basic Catalog — catalog structure, display, and layout com
         },
       ]);
 
-      // Resolve the newer markdown first, then the stale earlier one
-      resolvers.get("**second**")?.("<strong>SECOND</strong>");
+      const resolveLatest = resolvers.get("**second**")!;
+      resolveLatest("<strong>SECOND</strong><script>unexpected</script>");
+      await Promise.resolve();
       await Promise.resolve();
       flush();
       expect(byA2uiId("md_body")?.querySelector("strong")?.textContent).toBe("SECOND");
+      expect(byA2uiId("md_body")?.querySelector("script")).toBeNull();
 
-      resolvers.get("**first**")?.("<strong>STALE FIRST</strong>");
+      const resolveStale = resolvers.get("**first**")!;
+      resolveStale("<strong>STALE FIRST</strong>");
+      await Promise.resolve();
       await Promise.resolve();
       flush();
-      // Stale resolution must NOT overwrite newer content!
       expect(byA2uiId("md_body")?.querySelector("strong")?.textContent).toBe("SECOND");
     });
 
@@ -333,7 +334,6 @@ describe("A2UI v1.0 Basic Catalog — catalog structure, display, and layout com
 
       const camelEl = byA2uiId("icon_camel")!;
       expect(camelEl.textContent).toContain("account_circle");
-      // Decorative icon with no label/description hides inner icon from AT
       const decorativeTarget = camelEl.querySelector("[aria-hidden='true']") ?? camelEl;
       expect(decorativeTarget.getAttribute("aria-hidden")).toBe("true");
 
@@ -501,7 +501,6 @@ describe("A2UI v1.0 Basic Catalog — catalog structure, display, and layout com
       expect(byA2uiId("left_cell")!.style.flex).toContain("1");
       expect(byA2uiId("right_cell")!.style.flex).toContain("3");
 
-      // Removing weight clears style.flex
       send([
         {
           version: "1.0",
@@ -549,10 +548,8 @@ describe("A2UI v1.0 Basic Catalog — catalog structure, display, and layout com
       expect(listEl).not.toBeNull();
       expect(listEl.style.alignItems).toBe("center");
 
-      // Pending child must not produce an empty listitem
       expect(listEl.querySelectorAll("[role='listitem']")).toHaveLength(1);
 
-      // Once pending child arrives, second listitem appears
       send([
         {
           version: "1.0",
@@ -656,14 +653,12 @@ describe("A2UI v1.0 Basic Catalog — catalog structure, display, and layout com
       expect(panel.getAttribute("aria-labelledby")).toBe(tabButtons[0]?.id);
       expect(tabButtons[0]?.getAttribute("aria-controls")).toBe(panel.id);
 
-      // Switch to second tab
       fireClick(tabButtons[1]!);
       expect(tabButtons[0]?.getAttribute("aria-selected")).toBe("false");
       expect(tabButtons[1]?.getAttribute("aria-selected")).toBe("true");
       expect(panel.textContent).toContain("Details Content");
       expect(panel.getAttribute("aria-labelledby")).toBe(tabButtons[1]?.id);
 
-      // Shrink tabs to 1 entry -> activeIndex (1) is out of bounds and must reset to 0
       processor.processMessages(
         [
           {
@@ -723,7 +718,6 @@ describe("A2UI v1.0 Basic Catalog — catalog structure, display, and layout com
       expect(modalHost.querySelector("[role='dialog']")).toBeNull();
       expect(modalHost.textContent).not.toContain("Secret Modal Body");
 
-      // Click trigger -> opens dialog
       fireClick(byA2uiId("open_trigger")!);
       const dialog = modalHost.querySelector<HTMLElement>("[role='dialog']")!;
       expect(dialog).not.toBeNull();
@@ -731,17 +725,14 @@ describe("A2UI v1.0 Basic Catalog — catalog structure, display, and layout com
       expect(dialog.getAttribute("aria-label")).toBe("Settings Dialog");
       expect(dialog.textContent).toContain("Secret Modal Body");
 
-      // Click inside dialog content -> stays open
       fireClick(byA2uiId("dialog_body")!);
       expect(modalHost.querySelector("[role='dialog']")).not.toBeNull();
 
-      // Click close button -> closes dialog
       const closeBtn = dialog.querySelector<HTMLButtonElement>("button[aria-label='Close']")!;
       expect(closeBtn).not.toBeNull();
       fireClick(closeBtn);
       expect(modalHost.querySelector("[role='dialog']")).toBeNull();
 
-      // Re-open and click overlay backdrop -> closes dialog
       fireClick(byA2uiId("open_trigger")!);
       const reopenedDialog = modalHost.querySelector<HTMLElement>("[role='dialog']")!;
       const backdrop = reopenedDialog.parentElement!;

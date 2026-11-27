@@ -56,14 +56,13 @@ export function flexAlignment(value: unknown): string | undefined {
     : value.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`);
 }
 
-function schemaDefaults(schema: unknown): Record<string, unknown> {
+function zodFieldDefaults(schema: unknown): Record<string, unknown> {
   if (!record(schema)) return {};
   const shape = typeof schema.shape === "function" ? schema.shape() : schema.shape;
   if (!record(shape)) return {};
 
   const defaults: Record<string, unknown> = {};
   for (const [key, field] of Object.entries(shape)) {
-    // Optional and other wrappers can hide the default on an inner type.
     let current = field;
     while (record(current) && record(current._def)) {
       const definition = current._def;
@@ -100,9 +99,9 @@ function resolvedProps(
 
     const bindingKey = key[3]!.toLowerCase() + key.slice(4);
     const setter = (next: unknown) => {
-      // A retained setter must use the current binding, not the one first read.
-      const binding = read(bindingKey);
-      if (binding instanceof ResolvedBinding && isWritable(binding)) binding.set(next);
+      const currentBinding = read(bindingKey);
+      if (currentBinding instanceof ResolvedBinding && isWritable(currentBinding))
+        currentBinding.set(next);
     };
     setters.set(key, setter);
     return setter;
@@ -126,13 +125,12 @@ function resolvedProps(
 }
 
 export function createNodeProps(node: ComponentNode, impl: SolidComponentImplementation<any>) {
-  // Box values to track replacement per field without proxying core instances.
   let previous = peekValue(node.props);
-  const [fields, setFields] = createStore<Record<string, () => unknown>>(
+  const [fieldReaders, setFieldReaders] = createStore<Record<string, () => unknown>>(
     Object.fromEntries(Object.entries(previous).map(([key, value]) => [key, () => value])),
   );
   subscribe(node.props, (next) => {
-    setFields((draft) => {
+    setFieldReaders((draft) => {
       for (const key of Object.keys(previous)) {
         if (!Object.hasOwn(next, key)) delete draft[key];
       }
@@ -145,8 +143,8 @@ export function createNodeProps(node: ComponentNode, impl: SolidComponentImpleme
     });
   });
 
-  const defaults = memoize(defaultsCache, impl, () => schemaDefaults(impl.schema));
-  return resolvedProps(fields, defaults, (field) =>
+  const defaults = memoize(defaultsCache, impl, () => zodFieldDefaults(impl.schema));
+  return resolvedProps(fieldReaders, defaults, (field) =>
     typeof field === "function" ? field() : field,
   );
 }

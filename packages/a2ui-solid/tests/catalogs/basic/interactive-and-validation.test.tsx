@@ -72,7 +72,6 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
       fireClick(borderlessBtn);
       expect(triggered).toEqual(["clickBorderless"]);
 
-      // Flip /ready to true -> primary button enables and dispatches action
       send([
         {
           version: "1.0",
@@ -227,7 +226,6 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
       expect(checkbox.hasAttribute("aria-invalid")).toBe(false);
       expect(host.textContent).not.toContain("You must accept the terms");
 
-      // External dataModel update reflects back onto checkbox.checked
       send([
         {
           version: "1.0",
@@ -354,7 +352,6 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
       expect(filteredCheckboxes).toHaveLength(1);
       expect(filteredCheckboxes[0]?.value).toBe("svelte");
 
-      // Selecting filtered item appends to existing selection ["solid"] -> ["solid", "svelte"]
       fireCheckboxChange(filteredCheckboxes[0]!, true);
       expect(processor.getSurface("main")?.dataModel.get("/multiChoice")).toEqual([
         "solid",
@@ -378,7 +375,6 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
       expect(chipButtons[0]?.getAttribute("aria-pressed")).toBe("true");
       expect(chipsGroup.hasAttribute("aria-invalid")).toBe(false);
 
-      // Clicking selected chip again deselects it in multipleSelection mode
       fireClick(chipButtons[0]!);
       expect(processor.getSurface("main")?.dataModel.get("/chipChoice")).toEqual([]);
       expect(chipButtons[0]?.getAttribute("aria-pressed")).toBe("false");
@@ -443,7 +439,6 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
       expect(steppedHost.textContent).toContain("Volume must be at least 20");
 
       fireInput(rangeInput, "60");
-      // Must write a number (60), not a string ("60"), into DataModel!
       expect(processor.getSurface("main")?.dataModel.get("/volume")).toBe(60);
       expect(rangeInput.hasAttribute("aria-invalid")).toBe(false);
 

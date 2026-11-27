@@ -1,13 +1,25 @@
 import { TextApi } from "@a2ui/web_core/catalogs/basic/v1";
+import DOMPurify from "dompurify";
 import { createEffect, createSignal, Show } from "solid-js";
 
 import { useA2uiNode, useMarkdownRenderer } from "../../../renderer";
 import { createComponentImplementation } from "../../../schema";
 import type {
   A2uiDynamicString,
+  MarkdownRenderer,
   ResolveSolidProps,
   SolidComponentImplementation,
 } from "../../../types";
+
+async function renderMarkdownNodes(renderer: MarkdownRenderer, text: string) {
+  if (!DOMPurify.isSupported) return undefined;
+  try {
+    const fragment = DOMPurify.sanitize(await renderer(text), { RETURN_DOM_FRAGMENT: true });
+    return Array.from(fragment.childNodes);
+  } catch {
+    return undefined;
+  }
+}
 
 export const A2uiText: SolidComponentImplementation<
   ResolveSolidProps<{
@@ -17,7 +29,7 @@ export const A2uiText: SolidComponentImplementation<
 > = createComponentImplementation(TextApi, (props) => {
   const markdownRenderer = useMarkdownRenderer();
   const { accessibilityTargetRef } = useA2uiNode();
-  const [html, setHtml] = createSignal<string>();
+  const [markdownNodes, setMarkdownNodes] = createSignal<ChildNode[]>();
   const role = () =>
     props["@accessibility"]?.label || props["@accessibility"]?.description ? "note" : undefined;
 
@@ -27,21 +39,12 @@ export const A2uiText: SolidComponentImplementation<
       renderer: props.variant === "caption" ? undefined : markdownRenderer(),
     }),
     ({ text, renderer }) => {
-      setHtml(undefined);
+      setMarkdownNodes(undefined);
       if (!renderer || typeof text !== "string") return;
       let active = true;
-      try {
-        void renderer(text).then(
-          (value) => {
-            if (active) setHtml(value);
-          },
-          () => {
-            /* Keep the plain text when markdown rendering fails. */
-          },
-        );
-      } catch {
-        return;
-      }
+      void renderMarkdownNodes(renderer, text).then((nodes) => {
+        if (active) setMarkdownNodes(nodes);
+      });
       return () => {
         active = false;
       };
@@ -53,9 +56,8 @@ export const A2uiText: SolidComponentImplementation<
       when={props.variant === "caption"}
       fallback={
         <span ref={accessibilityTargetRef()} role={role()}>
-          <Show when={html() !== undefined} fallback={props.text}>
-            {/* oxlint-disable-next-line solid/no-innerhtml -- MarkdownRenderer supplies sanitized HTML. */}
-            <span innerHTML={html()} />
+          <Show when={markdownNodes()} fallback={props.text}>
+            <span>{markdownNodes()}</span>
           </Show>
         </span>
       }

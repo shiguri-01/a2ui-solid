@@ -9,7 +9,7 @@ import { mountA2uiSurface } from "../helpers";
 
 describe("A2UI v1.0 Accessibility & ARIA Conformance", () => {
   describe("Host-level @accessibility.live and @accessibility.hidden (with inert focus blocking)", () => {
-    it("reactively updates aria-live, aria-hidden, and inert (including null -> false coercion)", () => {
+    it.each([false, null])("updates the host when hidden becomes %s", (hidden) => {
       const { byA2uiId, container, send } = mountA2uiSurface({
         processorOptions: { validationConfig: STRICT_VALIDATION },
         messages: [
@@ -65,19 +65,12 @@ describe("A2UI v1.0 Accessibility & ARIA Conformance", () => {
 
       const liveHost = byA2uiId("live_banner")!;
       expect(liveHost.getAttribute("aria-live")).toBe("polite");
-      // Inner semantic target carries role='note', aria-label, aria-description without duplicating aria-label on outer host
-      const noteEl =
-        liveHost.getAttribute("role") === "note"
-          ? liveHost
-          : liveHost.querySelector<HTMLElement>("[role='note']")!;
+      const noteEl = liveHost.querySelector<HTMLElement>("[role='note']")!;
       expect(noteEl).not.toBeNull();
       expect(noteEl.getAttribute("aria-label")).toBe("Initial Status");
       expect(noteEl.getAttribute("aria-description")).toBe("Live status feed");
-      if (noteEl !== liveHost) {
-        expect(liveHost.hasAttribute("aria-label")).toBe(false);
-      }
+      expect(liveHost.hasAttribute("aria-label")).toBe(false);
 
-      // aria-hidden-focus invariant: focusable button inside aria-hidden='true' subtree MUST have an [inert] ancestor
       const hiddenRow = byA2uiId("hidden_row")!;
       expect(hiddenRow.getAttribute("aria-hidden")).toBe("true");
       expect(hiddenRow.hasAttribute("inert")).toBe(true);
@@ -85,7 +78,6 @@ describe("A2UI v1.0 Accessibility & ARIA Conformance", () => {
       const nestedBtn = container.querySelector("button")!;
       expect(nestedBtn.closest("[inert]")).toBe(hiddenRow);
 
-      // Update dynamic label and flip hidden -> false
       send([
         {
           version: "1.0",
@@ -100,26 +92,12 @@ describe("A2UI v1.0 Accessibility & ARIA Conformance", () => {
           updateDataModel: {
             surfaceId: "main",
             path: "/isHidden",
-            value: false,
+            value: hidden,
           },
         },
       ]);
 
       expect(noteEl.getAttribute("aria-label")).toBe("Updated Status");
-      expect(hiddenRow.getAttribute("aria-hidden")).toBe("false");
-      expect(hiddenRow.hasAttribute("inert")).toBe(false);
-
-      // Setting DynamicBoolean path to null coerces to false per A2UI v1.0 spec
-      send([
-        {
-          version: "1.0",
-          updateDataModel: {
-            surfaceId: "main",
-            path: "/isHidden",
-            value: null,
-          },
-        },
-      ]);
       expect(hiddenRow.getAttribute("aria-hidden")).toBe("false");
       expect(hiddenRow.hasAttribute("inert")).toBe(false);
     });
@@ -183,7 +161,6 @@ describe("A2UI v1.0 Accessibility & ARIA Conformance", () => {
       expect(host.getAttribute("aria-label")).toBe("Summary Group");
       expect(host.getAttribute("aria-description")).toBe("Detailed summary group");
 
-      // Removing @accessibility removes synthesized role='group' and aria-*
       send([
         {
           version: "1.0",
@@ -276,7 +253,6 @@ describe("A2UI v1.0 Accessibility & ARIA Conformance", () => {
       const input = host.querySelector("input")!;
       const errorsEl = host.querySelector<HTMLElement>(".field-errors")!;
 
-      // Outer host must NOT steal aria-label when target is registered
       expect(host.hasAttribute("aria-label")).toBe(false);
       expect(input.getAttribute("aria-label")).toBe("Verification Code");
       expect(input.getAttribute("aria-description")).toBe("6-digit code");
@@ -287,7 +263,6 @@ describe("A2UI v1.0 Accessibility & ARIA Conformance", () => {
       expect(errorsEl.id).toBeTruthy();
       expect(describedByTokens).toContain(errorsEl.id);
 
-      // Once valid, aria-invalid is removed and hint-token is preserved!
       send([
         {
           version: "1.0",
