@@ -126,10 +126,12 @@ describe("Standard JSON Schema component and function registration", () => {
         return {
           type: "object",
           $defs: { Field: { type: "string", minLength: 1, title: "Definition text" } },
-          definitions: { Labels: { type: "array", items: { type: "string" }, uniqueItems: true } },
+          definitions: {
+            "Labels/~unique": { type: "array", items: { type: "string" }, uniqueItems: true },
+          },
           properties: {
             definitions: { $ref: "#/$defs/Field" },
-            labels: { $ref: "#/definitions/Labels" },
+            labels: { $ref: "#/definitions/Labels~1~0unique" },
           },
           required: ["definitions"],
         };
