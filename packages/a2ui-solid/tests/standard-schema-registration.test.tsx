@@ -1,0 +1,612 @@
+import {
+  A2uiValidationError,
+  Catalog,
+  type ComponentNode,
+  MessageProcessor,
+  type NodeAction,
+  PayloadValidator,
+  STRICT_VALIDATION,
+} from "@a2ui/web_core";
+import type { StandardSchemaV1 } from "@standard-schema/spec";
+import { toStandardJsonSchema } from "@valibot/to-json-schema";
+import { For, Show } from "solid-js";
+import * as v from "valibot";
+import { describe, expect, expectTypeOf, it } from "vite-plus/test";
+
+import {
+  A2uiNode,
+  A2uiText,
+  a2ui,
+  createComponentImplementation,
+  createFunctionImplementation,
+  isSolidComponentImplementation,
+  type SolidComponentImplementation,
+} from "../src";
+import { fireClick, fireInput, mountA2uiSurface } from "./helpers";
+
+describe("Standard JSON Schema component and function registration", () => {
+  describe("compile-time type inference", () => {
+    it("infers resolved Solid props, two-way setters, actions, children, and validation flags", () => {
+      const makeImpl = () => {
+        const schema = a2ui.object({
+          title: a2ui.dynamicString(),
+          count: a2ui.dynamicNumber(),
+          enabled: a2ui.dynamicBoolean(),
+          tags: a2ui.dynamicStringList(),
+          payload: a2ui.dynamicValue(),
+          tone: a2ui.optional(toStandardJsonSchema(v.picklist(["neutral", "accent"])), "neutral"),
+          staticId: toStandardJsonSchema(v.string()),
+          onTrigger: a2ui.action(),
+          header: a2ui.child(),
+          items: a2ui.childList(),
+          "@checks": a2ui.optional(a2ui.checks()),
+          weight: a2ui.optional(a2ui.weight()),
+        });
+
+        return createComponentImplementation({ name: "RichCard", schema }, (props) => (
+          <div>{props.title}</div>
+        ));
+      };
+
+      type Impl = ReturnType<typeof makeImpl>;
+      type RichProps = Parameters<Impl["render"]>[0];
+
+      expectTypeOf<Impl>().toMatchTypeOf<SolidComponentImplementation<any>>();
+      expectTypeOf<RichProps["title"]>().toEqualTypeOf<string>();
+      expectTypeOf<RichProps["setTitle"]>().toEqualTypeOf<(value: string) => void>();
+      expectTypeOf<RichProps["count"]>().toEqualTypeOf<number>();
+      expectTypeOf<RichProps["setCount"]>().toEqualTypeOf<(value: number) => void>();
+      expectTypeOf<RichProps["enabled"]>().toEqualTypeOf<boolean>();
+      expectTypeOf<RichProps["setEnabled"]>().toEqualTypeOf<(value: boolean) => void>();
+      expectTypeOf<RichProps["tags"]>().toEqualTypeOf<string[]>();
+      expectTypeOf<RichProps["setTags"]>().toEqualTypeOf<(value: string[]) => void>();
+      expectTypeOf<RichProps["setPayload"]>().toEqualTypeOf<
+        (value: string | number | boolean | unknown[] | Record<string, unknown>) => void
+      >();
+      expectTypeOf<RichProps["tone"]>().toEqualTypeOf<"neutral" | "accent">();
+      expectTypeOf<RichProps["staticId"]>().toEqualTypeOf<string>();
+      expectTypeOf<RichProps["onTrigger"]>().toEqualTypeOf<NodeAction>();
+      expectTypeOf<RichProps["header"]>().toEqualTypeOf<ComponentNode>();
+      expectTypeOf<RichProps["items"]>().toEqualTypeOf<ComponentNode[]>();
+      expectTypeOf<RichProps["isValid"]>().toEqualTypeOf<boolean | undefined>();
+      expectTypeOf<RichProps["validationErrors"]>().toEqualTypeOf<string[] | undefined>();
+      // Static properties must not synthesize setters
+      expectTypeOf<RichProps>().not.toHaveProperty("setStaticId");
+      expectTypeOf<RichProps>().not.toHaveProperty("setTone");
+      // Raw @checks rules are consumed by the binder, not exposed as props
+      expectTypeOf<RichProps>().not.toHaveProperty("@checks");
+
+      expect(typeof makeImpl).toBe("function");
+    });
+
+    it("rejects validate-only StandardSchemaV1 without ~standard.jsonSchema at compile time", () => {
+      const validateOnlySchema: StandardSchemaV1<{ title: string }> = v.strictObject({
+        title: v.string(),
+      });
+
+      const checkCall = () =>
+        createComponentImplementation(
+          // @ts-expect-error validate-only StandardSchemaV1 lacks ~standard.jsonSchema
+          { name: "InvalidSchemaComp", schema: validateOnlySchema },
+          () => <div />,
+        );
+
+      expect(typeof checkCall).toBe("function");
+    });
+  });
+
+  describe("Condition 1: Standard JSON Schema requirement (~standard.validate + ~standard.jsonSchema)", () => {
+    it("throws a clear error at runtime when given a validate-only Standard Schema without jsonSchema", () => {
+      const validateOnlySchema = v.strictObject({
+        title: v.string(),
+      }) as unknown;
+
+      expect(() =>
+        createComponentImplementation(
+          {
+            name: "BrokenWidget",
+            schema: validateOnlySchema as never,
+          },
+          () => <div />,
+        ),
+      ).toThrow(/jsonSchema|Standard JSON Schema/i);
+    });
+
+    it("accepts a Valibot schema wrapped with toStandardJsonSchema and renders on a v1.0 surface", () => {
+      const StatusBadge = createComponentImplementation(
+        {
+          name: "StatusBadge",
+          schema: toStandardJsonSchema(
+            v.strictObject({
+              label: v.string(),
+              tone: v.optional(v.picklist(["info", "success", "warning"]), "info"),
+            }),
+          ),
+        },
+        (props) => (
+          <span class="status-badge" data-tone={props.tone}>
+            {props.label}
+          </span>
+        ),
+      );
+
+      expect(isSolidComponentImplementation(StatusBadge)).toBe(true);
+
+      const customCatalog = new Catalog("https://example.com/catalogs/status/v1.json", "1.0", [
+        StatusBadge,
+      ]);
+
+      const { container } = mountA2uiSurface({
+        catalogs: [customCatalog],
+        processorOptions: { validationConfig: STRICT_VALIDATION },
+        messages: [
+          {
+            version: "1.0",
+            createSurface: {
+              surfaceId: "main",
+              catalogId: customCatalog.id,
+              components: [
+                {
+                  id: "root",
+                  component: "StatusBadge",
+                  label: "System Operational",
+                },
+              ],
+            },
+          },
+        ],
+      });
+
+      const badge = container.querySelector(".status-badge");
+      expect(badge).not.toBeNull();
+      expect(badge?.textContent).toBe("System Operational");
+      expect(badge?.getAttribute("data-tone")).toBe("info");
+    });
+
+    it("publishes standard A2UI v1.0 catalog JSON Schema and inline renderer capabilities", () => {
+      const MetricCard = createComponentImplementation(
+        {
+          name: "MetricCard",
+          allowedParents: ["Column"],
+          allowedChildren: ["MetricValue"],
+          metadata: { extensions: { vendor_ui: { category: "analytics" } } },
+          schema: a2ui.object({
+            heading: a2ui.dynamicString({ description: "Card heading" }),
+            delta: a2ui.optional(toStandardJsonSchema(v.pipe(v.number(), v.minValue(-100))), 0),
+            child: a2ui.child(),
+            onInspect: a2ui.optional(a2ui.action()),
+          }),
+        },
+        (props) => (
+          <section class="metric-card">
+            <h3>{props.heading}</h3>
+            <A2uiNode node={props.child} />
+          </section>
+        ),
+      );
+
+      const catalog = new Catalog("https://example.com/catalogs/metrics/v1.json", "1.0", [
+        MetricCard,
+      ]);
+      const doc = catalog.toJson() as Record<string, any>;
+
+      expect(doc.catalogId).toBe("https://example.com/catalogs/metrics/v1.json");
+      expect(doc.protocolVersion).toBe("1.0");
+      expect(doc.components?.MetricCard).toBeDefined();
+      expect(doc.components.MetricCard.properties.component).toEqual({ const: "MetricCard" });
+      expect(doc.components.MetricCard.properties.heading.$ref).toContain(
+        "common_types.json#/$defs/DynamicString",
+      );
+      expect(doc.components.MetricCard.properties.child.$ref).toContain(
+        "common_types.json#/$defs/Child",
+      );
+      expect(doc.components.MetricCard.properties.onInspect.$ref).toContain(
+        "common_types.json#/$defs/Action",
+      );
+      expect(doc.components.MetricCard.properties.delta.minimum).toBe(-100);
+      expect(doc.components.MetricCard.properties.delta.default).toBe(0);
+      expect(doc.components.MetricCard.allowedParents).toEqual(["Column"]);
+      expect(doc.components.MetricCard.allowedChildren).toEqual(["MetricValue"]);
+      expect(doc.components.MetricCard.metadata).toEqual({
+        extensions: { vendor_ui: { category: "analytics" } },
+      });
+
+      const processor = new MessageProcessor([catalog]);
+      const capabilities = processor.getRendererCapabilities({
+        versions: ["1.0"],
+        includeInlineCatalogs: true,
+      }) as Record<string, any>;
+      expect(capabilities).toBeDefined();
+    });
+  });
+
+  describe("Condition 2: Runtime validation semantics match published catalog JSON Schema", () => {
+    it("rejects undeclared properties even when authored with Valibot v.object (which strips unknown keys by default)", () => {
+      const LooseByDefaultInValibot = createComponentImplementation(
+        {
+          name: "NoteBox",
+          schema: toStandardJsonSchema(
+            v.object({
+              body: v.string(),
+            }),
+          ),
+        },
+        (props) => <p>{props.body}</p>,
+      );
+
+      const catalog = new Catalog("https://example.com/catalogs/notes/v1.json", "1.0", [
+        LooseByDefaultInValibot,
+      ]);
+      const validator = new PayloadValidator(catalog, STRICT_VALIDATION);
+
+      expect(() =>
+        validator.validateComponent({
+          id: "root",
+          component: "NoteBox",
+          body: "Valid body",
+          undeclaredExtraProp: "must fail",
+        }),
+      ).toThrow(A2uiValidationError);
+
+      // Standard A2UI v1.0 envelope mixins (@accessibility, @metadata, @catalogId) must still pass!
+      expect(() =>
+        validator.validateComponent({
+          id: "root",
+          component: "NoteBox",
+          "@catalogId": catalog.id,
+          body: "Valid body",
+          "@accessibility": { label: "Important note", live: "polite" },
+          "@metadata": { extensions: { custom_trace: 1 } },
+        }),
+      ).not.toThrow();
+
+      // @checks on a non-checkable component must be rejected per A2UI v1.0 spec
+      expect(() =>
+        validator.validateComponent({
+          id: "root",
+          component: "NoteBox",
+          body: "Valid body",
+          "@checks": [{ condition: { "@path": "/ok" } }],
+        }),
+      ).toThrow(A2uiValidationError);
+    });
+
+    it("permits extra properties only when schema explicitly opens additionalProperties", () => {
+      const OpenBag = createComponentImplementation(
+        {
+          name: "OpenBag",
+          schema: a2ui.object(
+            {
+              title: toStandardJsonSchema(v.string()),
+            },
+            { allowAdditionalProperties: true },
+          ),
+        },
+        (props) => <div>{props.title}</div>,
+      );
+
+      const catalog = new Catalog("https://example.com/catalogs/open/v1.json", "1.0", [OpenBag]);
+      const validator = new PayloadValidator(catalog, STRICT_VALIDATION);
+
+      expect(() =>
+        validator.validateComponent({
+          id: "root",
+          component: "OpenBag",
+          title: "Hello",
+          extraVendorAttr: 42,
+        }),
+      ).not.toThrow();
+
+      const doc = catalog.toJson() as Record<string, any>;
+      const compDoc = doc.components.OpenBag;
+      expect(compDoc.unevaluatedProperties === true || compDoc.additionalProperties === true).toBe(
+        true,
+      );
+    });
+
+    it("enforces Valibot value constraints (minLength, minValue, picklist) during message processing", () => {
+      const ConstrainedInput = createComponentImplementation(
+        {
+          name: "ConstrainedBox",
+          schema: toStandardJsonSchema(
+            v.strictObject({
+              code: v.pipe(v.string(), v.minLength(3)),
+              priority: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(5)),
+            }),
+          ),
+        },
+        (props) => (
+          <div>
+            {props.code}:{props.priority}
+          </div>
+        ),
+      );
+
+      const catalog = new Catalog("https://example.com/catalogs/constrained/v1.json", "1.0", [
+        ConstrainedInput,
+      ]);
+      const processor = new MessageProcessor([catalog], undefined, {
+        validationConfig: STRICT_VALIDATION,
+      });
+
+      const errors = processor.processMessagesWithErrors([
+        {
+          version: "1.0",
+          createSurface: {
+            surfaceId: "s1",
+            catalogId: catalog.id,
+            components: [
+              {
+                id: "root",
+                component: "ConstrainedBox",
+                code: "ab", // violates minLength(3)
+                priority: 3,
+              },
+            ],
+          },
+        },
+      ]);
+
+      expect(errors).toHaveLength(1);
+      expect(errors[0]?.error.code).toBe("VALIDATION_FAILED");
+    });
+  });
+
+  describe("Dynamic bindings, two-way setters, children, actions, and custom functions via Valibot & a2ui helpers", () => {
+    it("binds @path, two-way set*, ChildList, Action, and @checks in a custom component", () => {
+      const dispatchedActions: Array<{ name: string; context: Record<string, unknown> }> = [];
+
+      const CustomEditor = createComponentImplementation(
+        {
+          name: "CustomEditor",
+          schema: a2ui.object({
+            value: a2ui.dynamicString(),
+            onSave: a2ui.action(),
+            children: a2ui.optional(a2ui.childList()),
+            "@checks": a2ui.optional(a2ui.checks()),
+          }),
+        },
+        (props) => (
+          <div class="custom-editor">
+            <input
+              class="editor-input"
+              value={props.value}
+              onInput={(e) => props.setValue(e.currentTarget.value)}
+            />
+            <button
+              type="button"
+              class="editor-save"
+              disabled={props.isValid === false}
+              onClick={() => props.onSave()}
+            >
+              Save
+            </button>
+            <Show when={props.isValid === false}>
+              <ul class="editor-errors">
+                <For each={props.validationErrors}>{(err) => <li>{err}</li>}</For>
+              </ul>
+            </Show>
+            <div class="editor-children">
+              <For each={props.children}>{(child) => <A2uiNode node={child} />}</For>
+            </div>
+          </div>
+        ),
+      );
+
+      const ChildTag = createComponentImplementation(
+        {
+          name: "ChildTag",
+          schema: a2ui.object({
+            text: a2ui.dynamicString(),
+          }),
+        },
+        (props) => <span class="child-tag">{props.text}</span>,
+      );
+
+      const NonEmptyFn = createFunctionImplementation(
+        {
+          name: "hasMinChars",
+          returnType: "boolean",
+          schema: a2ui.object({
+            text: a2ui.dynamicString(),
+            min: toStandardJsonSchema(v.number()),
+          }),
+        },
+        (args) => args.text.trim().length >= args.min,
+      );
+
+      const catalog = new Catalog(
+        "https://example.com/catalogs/editor/v1.json",
+        "1.0",
+        [CustomEditor, ChildTag],
+        [NonEmptyFn],
+      );
+
+      const { container, processor } = mountA2uiSurface({
+        catalogs: [catalog],
+        actionHandler: (action) => {
+          dispatchedActions.push({ name: action.name, context: action.context });
+        },
+        messages: [
+          {
+            version: "1.0",
+            createSurface: {
+              surfaceId: "main",
+              catalogId: catalog.id,
+              dataModel: {
+                draft: "hi",
+                tags: [{ label: "solid" }, { label: "a2ui" }],
+              },
+              components: [
+                {
+                  id: "root",
+                  component: "CustomEditor",
+                  value: { "@path": "/draft" },
+                  children: { componentId: "tag_tpl", path: "/tags" },
+                  "@checks": [
+                    {
+                      condition: {
+                        "@call": "hasMinChars",
+                        args: { text: { "@path": "/draft" }, min: 4 },
+                      },
+                      message: "At least 4 characters required",
+                    },
+                  ],
+                  onSave: {
+                    event: {
+                      name: "saveDraft",
+                      context: { currentDraft: { "@path": "/draft" } },
+                    },
+                  },
+                },
+                {
+                  id: "tag_tpl",
+                  component: "ChildTag",
+                  text: { "@path": "label" },
+                },
+              ],
+            },
+          },
+        ],
+      });
+
+      const input = container.querySelector<HTMLInputElement>(".editor-input")!;
+      const saveBtn = container.querySelector<HTMLButtonElement>(".editor-save")!;
+      expect(input.value).toBe("hi");
+      expect(saveBtn.disabled).toBe(true);
+      expect(container.querySelector(".editor-errors")?.textContent).toContain(
+        "At least 4 characters required",
+      );
+      expect(
+        Array.from(container.querySelectorAll(".child-tag")).map((el) => el.textContent),
+      ).toEqual(["solid", "a2ui"]);
+
+      fireInput(input, "hello world");
+
+      expect(processor.getSurface("main")?.dataModel.get("/draft")).toBe("hello world");
+      expect(saveBtn.disabled).toBe(false);
+      expect(container.querySelector(".editor-errors")).toBeNull();
+
+      fireClick(saveBtn);
+      expect(dispatchedActions).toEqual([
+        { name: "saveDraft", context: { currentDraft: "hello world" } },
+      ]);
+    });
+
+    it("supports pure Valibot schemas annotated with v.metadata({ $ref }) for A2UI dynamic bindings", () => {
+      const ValibotDynamicProp = v.pipe(
+        v.union([
+          v.string(),
+          v.strictObject({ "@path": v.string() }),
+          v.looseObject({ "@call": v.string() }),
+        ]),
+        v.metadata({ $ref: "common_types.json#/$defs/DynamicString" }),
+      );
+
+      const Banner = createComponentImplementation(
+        {
+          name: "ValibotBanner",
+          schema: toStandardJsonSchema(
+            v.strictObject({
+              headline: ValibotDynamicProp,
+            }),
+          ),
+        },
+        (props) => (
+          <button
+            type="button"
+            class="valibot-banner"
+            onClick={() => props.setHeadline("Updated via Valibot")}
+          >
+            {props.headline}
+          </button>
+        ),
+      );
+
+      const catalog = new Catalog("https://example.com/catalogs/vbanner/v1.json", "1.0", [Banner]);
+      const { container, processor } = mountA2uiSurface({
+        catalogs: [catalog],
+        processorOptions: { validationConfig: STRICT_VALIDATION },
+        messages: [
+          {
+            version: "1.0",
+            createSurface: {
+              surfaceId: "main",
+              catalogId: catalog.id,
+              dataModel: { title: "Initial Headline" },
+              components: [
+                {
+                  id: "root",
+                  component: "ValibotBanner",
+                  headline: { "@path": "/title" },
+                },
+              ],
+            },
+          },
+        ],
+      });
+
+      const btn = container.querySelector<HTMLButtonElement>(".valibot-banner")!;
+      expect(btn.textContent).toBe("Initial Headline");
+
+      fireClick(btn);
+      expect(processor.getSurface("main")?.dataModel.get("/title")).toBe("Updated via Valibot");
+      expect(btn.textContent).toBe("Updated via Valibot");
+    });
+
+    it("accepts existing @a2ui/web_core ComponentApi entries (e.g. Catalog.fromJson and component re-skinning)", () => {
+      const CustomText = createComponentImplementation(A2uiText, (props) => (
+        <p class="custom-text-api" data-variant={props.variant ?? "body"}>
+          {props.text}
+        </p>
+      ));
+
+      const schemaOnly = Catalog.fromJson({
+        catalogId: "https://example.com/catalogs/json-loaded/v1.json",
+        protocolVersion: "1.0",
+        components: {
+          Callout: {
+            type: "object",
+            properties: {
+              component: { const: "Callout" },
+              message: { $ref: "common_types.json#/$defs/DynamicString" },
+            },
+            required: ["component", "message"],
+          },
+        },
+      });
+      const calloutApi = schemaOnly.components.get("Callout")!;
+      const CalloutImpl = createComponentImplementation(calloutApi, (props) => (
+        <aside class="json-callout">{typeof props.message === "string" ? props.message : ""}</aside>
+      ));
+
+      const catalog = new Catalog("https://example.com/catalogs/interop/v1.json", "1.0", [
+        CustomText,
+        CalloutImpl,
+      ]);
+
+      const { container } = mountA2uiSurface({
+        catalogs: [catalog],
+        messages: [
+          {
+            version: "1.0",
+            createSurface: {
+              surfaceId: "main",
+              catalogId: catalog.id,
+              dataModel: { msg: "Loaded from JSON Schema" },
+              components: [
+                {
+                  id: "root",
+                  component: "Callout",
+                  message: { "@path": "/msg" },
+                },
+              ],
+            },
+          },
+        ],
+      });
+
+      expect(container.querySelector(".json-callout")?.textContent).toBe("Loaded from JSON Schema");
+    });
+  });
+});
