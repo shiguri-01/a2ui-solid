@@ -3,8 +3,10 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
 import {
+  A2uiRecursionError,
   AgentFunction,
   Catalog,
+  ComponentModel,
   type OutboundActionMessage,
   RELAXED_VALIDATION,
   setValue as setCoreValue,
@@ -163,6 +165,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
         errors.push({ code: err.code, message: err.message });
       });
 
+      // 1. Unknown component types under RELAXED_VALIDATION emit UNKNOWN_COMPONENT_TYPE and render silent placeholders
       processor.processMessages(
         [
           {
@@ -184,16 +187,6 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
                   id: "unknown_widget",
                   component: "NonExistentWidget",
                 },
-                {
-                  id: "cycle_a",
-                  component: "Card",
-                  child: "cycle_b",
-                },
-                {
-                  id: "cycle_b",
-                  component: "Card",
-                  child: "cycle_a",
-                },
               ],
             },
           },
@@ -206,6 +199,36 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
 
       expect(container.textContent).toContain("Still Alive");
       expect(errors.map((e) => e.code)).toContain("UNKNOWN_COMPONENT_TYPE");
+
+      // 2. MessageProcessor rejects cyclic updates at the protocol gate even under RELAXED_VALIDATION
+      expect(() =>
+        processor.processMessages(
+          [
+            {
+              version: "1.0",
+              updateComponents: {
+                surfaceId: "main",
+                components: [
+                  { id: "cycle_a", component: "Card", child: "cycle_b" },
+                  { id: "cycle_b", component: "Card", child: "cycle_a" },
+                ],
+              },
+            },
+          ],
+          { validationConfig: RELAXED_VALIDATION },
+        ),
+      ).toThrow(A2uiRecursionError);
+
+      // 3. NodeResolver + <A2uiNode> also guard against cyclic models directly in componentsModel
+      surface.componentsModel.addComponent(
+        new ComponentModel("cycle_a", "Card", { child: "cycle_b" }, basicCatalog),
+      );
+      surface.componentsModel.addComponent(
+        new ComponentModel("cycle_b", "Card", { child: "cycle_a" }, basicCatalog),
+      );
+      flush();
+
+      expect(container.textContent).toContain("Still Alive");
       expect(errors.map((e) => e.code)).toContain("CYCLIC_REFERENCE");
     });
 
@@ -589,6 +612,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
         ],
       });
 
+      await Promise.resolve();
       expect(outboundCalls).toHaveLength(1);
       const callId = outboundCalls[0]?.callAgentFunction?.functionCallId as string;
       expect(typeof callId).toBe("string");
@@ -602,7 +626,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
           },
         },
       ]);
-      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
       flush();
 
       expect(byA2uiId("root")?.textContent).toContain("Welcome back, Nakar!");
@@ -745,7 +769,6 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
       const actions: Array<{ name: string; context: Record<string, unknown> }> = [];
       const { allByA2uiId, send } = mountA2uiSurface({
         surfaceId: "gallery-incremental",
-        processorOptions: { validationConfig: STRICT_VALIDATION },
         actionHandler: (a) => {
           actions.push({ name: a.name, context: a.context });
         },

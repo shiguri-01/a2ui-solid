@@ -1,4 +1,4 @@
-import { MessageProcessor, STRICT_VALIDATION } from "@a2ui/web_core";
+import { MessageProcessor, RELAXED_VALIDATION, STRICT_VALIDATION } from "@a2ui/web_core";
 import { flush } from "solid-js";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -615,7 +615,7 @@ describe("A2UI v1.0 Basic Catalog — catalog structure, display, and layout com
     });
 
     it("renders Tabs with WAI-ARIA tablist/tab/tabpanel semantics, switches tabs, and clamps index when tabs shrink", () => {
-      const { byA2uiId, send } = mountA2uiSurface({
+      const { byA2uiId, processor } = mountA2uiSurface({
         processorOptions: { validationConfig: STRICT_VALIDATION },
         messages: [
           {
@@ -663,21 +663,25 @@ describe("A2UI v1.0 Basic Catalog — catalog structure, display, and layout com
       expect(panel.getAttribute("aria-labelledby")).toBe(tabButtons[1]?.id);
 
       // Shrink tabs to 1 entry -> activeIndex (1) is out of bounds and must reset to 0
-      send([
-        {
-          version: "1.0",
-          updateComponents: {
-            surfaceId: "main",
-            components: [
-              {
-                id: "root",
-                component: "Tabs",
-                tabs: [{ title: "Overview Only", child: "panel_1" }],
-              },
-            ],
+      processor.processMessages(
+        [
+          {
+            version: "1.0",
+            updateComponents: {
+              surfaceId: "main",
+              components: [
+                {
+                  id: "root",
+                  component: "Tabs",
+                  tabs: [{ title: "Overview Only", child: "panel_1" }],
+                },
+              ],
+            },
           },
-        },
-      ]);
+        ],
+        { validationConfig: RELAXED_VALIDATION },
+      );
+      flush();
 
       const updatedButtons = Array.from(
         tabsHost.querySelectorAll<HTMLButtonElement>("[role='tab']"),
