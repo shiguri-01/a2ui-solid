@@ -267,6 +267,34 @@ importers:
         specifier: 'catalog:'
         version: 1.7.0(@types/node@26.6.6)(@vitest/browser-playwright@5.1.0)(@vitest/ui@5.1.0)(jsdom@31.0.1)(playwright@1.65.1)(typescript@7.0.2)
 
+  examples/display-name:
+    dependencies:
+      '@a2ui/web_core':
+        specifier: 'catalog:'
+        version: 0.16.1
+      '@solidjs/web':
+        specifier: 'catalog:'
+        version: 2.0.0(solid-js@2.0.0)
+      a2ui-solid:
+        specifier: workspace:*
+        version: link:../../packages/a2ui-solid
+      solid-js:
+        specifier: 'catalog:'
+        version: 2.0.0
+    devDependencies:
+      '@solidjs/vite-plugin':
+        specifier: 'catalog:'
+        version: 3.0.0(@solidjs/web@2.0.0(solid-js@2.0.0))(@voidzero-dev/vite-plus-core@8.3.8000(@types/node@26.6.6)(typescript@7.0.2))(solid-js@2.0.0)
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vite:
+        specifier: 'catalog:'
+        version: '@voidzero-dev/vite-plus-core@8.3.8000(@types/node@26.6.6)(typescript@7.0.2)'
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.7.0(@types/node@26.6.6)(@vitest/browser-playwright@5.1.0)(@vitest/ui@5.1.0)(jsdom@31.0.1)(playwright@1.65.1)(typescript@7.0.2)
+
   packages/a2ui-solid:
     dependencies:
       '@standard-schema/spec':
