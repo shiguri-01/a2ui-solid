@@ -243,6 +243,7 @@ export interface CommonResolvedComponentProps {
   weight?: number;
   isValid?: boolean;
   validationErrors?: string[];
+  validationFailureMessages?: string[];
   validationResults?: ValidationResultItem[];
   accessibility?: ResolvedAccessibility;
   "@accessibility"?: ResolvedAccessibility;
@@ -286,6 +287,7 @@ export interface StandardComponentDefinition<
 > {
   readonly name: string;
   readonly schema: S;
+  readonly checkable?: boolean;
   readonly allowedParents?: readonly string[];
   readonly allowedChildren?: readonly string[];
   readonly metadata?: A2uiMetadata;
