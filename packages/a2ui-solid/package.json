@@ -4,8 +4,7 @@
   "description": "Solid 2.0 renderer for A2UI v1.0 (Agent-to-User Interface)",
   "license": "MIT",
   "files": [
-    "dist",
-    "src"
+    "dist"
   ],
   "type": "module",
   "sideEffects": false,
@@ -13,9 +12,28 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "solid": "./src/index.ts",
+      "solid": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/solid.jsx"
+      },
+      "worker": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/server.js"
+      },
+      "deno": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/server.js"
+      },
+      "node": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/server.js"
+      },
+      "browser": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     }
   },
   "scripts": {

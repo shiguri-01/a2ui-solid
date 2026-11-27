@@ -1,6 +1,6 @@
 import { createSignal, Show } from "solid-js";
 
-import { A2uiNode, Button, Div, useA2uiNode } from "../../../renderer";
+import { A2uiNode, useA2uiNode } from "../../../renderer";
 import { a2ui } from "../../../schema";
 import { basicComponent, componentSchema } from "../fields";
 
@@ -18,17 +18,17 @@ export const A2uiModal = basicComponent(
         <Show
           when={props.trigger?.type === "Button"}
           fallback={
-            <Button type="button" onClick={() => setOpen(true)}>
+            <button type="button" onClick={() => setOpen(true)}>
               <A2uiNode node={props.trigger} />
-            </Button>
+            </button>
           }
         >
-          <Div onClick={() => setOpen(true)}>
+          <div onClick={() => setOpen(true)}>
             <A2uiNode node={props.trigger} />
-          </Div>
+          </div>
         </Show>
         <Show when={open()}>
-          <Div
+          <div
             class="a2ui-modal-backdrop"
             style={{
               position: "fixed",
@@ -42,7 +42,7 @@ export const A2uiModal = basicComponent(
               if (event.target === event.currentTarget) setOpen(false);
             }}
           >
-            <Div
+            <div
               ref={accessibilityTargetRef}
               role="dialog"
               aria-modal="true"
@@ -51,12 +51,12 @@ export const A2uiModal = basicComponent(
                 if (event.key === "Escape") setOpen(false);
               }}
             >
-              <Button type="button" aria-label="Close" onClick={() => setOpen(false)}>
+              <button type="button" aria-label="Close" onClick={() => setOpen(false)}>
                 ×
-              </Button>
+              </button>
               <A2uiNode node={props.content} />
-            </Div>
-          </Div>
+            </div>
+          </div>
         </Show>
       </>
     );

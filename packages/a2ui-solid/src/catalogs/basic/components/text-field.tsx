@@ -1,6 +1,6 @@
 import { createUniqueId, Show } from "solid-js";
 
-import { Input, Label, Textarea, useA2uiNode } from "../../../renderer";
+import { useA2uiNode } from "../../../renderer";
 import { a2ui } from "../../../schema";
 import { basicComponent, checks, choices, componentSchema } from "../fields";
 import { ValidationMessages } from "../validation-messages";
@@ -24,11 +24,11 @@ export const A2uiTextField = basicComponent(
 
     return (
       <>
-        <Label for={id}>{props.label}</Label>
+        <label for={id}>{props.label}</label>
         <Show
           when={props.variant === "longText"}
           fallback={
-            <Input
+            <input
               id={id}
               ref={accessibilityTargetRef}
               type={inputType()}
@@ -38,7 +38,7 @@ export const A2uiTextField = basicComponent(
             />
           }
         >
-          <Textarea
+          <textarea
             id={id}
             ref={accessibilityTargetRef}
             value={props.value ?? ""}

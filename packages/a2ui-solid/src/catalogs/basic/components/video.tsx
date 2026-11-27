@@ -1,6 +1,6 @@
 import { sanitizeMediaUrl } from "@a2ui/web_core";
 
-import { useA2uiNode, Video } from "../../../renderer";
+import { useA2uiNode } from "../../../renderer";
 import { a2ui } from "../../../schema";
 import { basicComponent, componentSchema } from "../fields";
 
@@ -13,7 +13,7 @@ export const A2uiVideo = basicComponent(
   (props) => {
     const { accessibilityTargetRef } = useA2uiNode();
     return (
-      <Video
+      <video
         ref={accessibilityTargetRef}
         controls
         src={sanitizeMediaUrl(props.url)}

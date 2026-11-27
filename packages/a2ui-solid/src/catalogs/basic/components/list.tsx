@@ -1,6 +1,6 @@
 import { For } from "solid-js";
 
-import { A2uiNode, Div, flexAlignment, renderable, useA2uiNode } from "../../../renderer";
+import { A2uiNode, flexAlignment, renderable, useA2uiNode } from "../../../renderer";
 import { a2ui } from "../../../schema";
 import { alignField, basicComponent, choices, componentSchema } from "../fields";
 
@@ -14,7 +14,7 @@ export const A2uiList = basicComponent(
   (props) => {
     const { accessibilityTargetRef } = useA2uiNode();
     return (
-      <Div
+      <div
         ref={accessibilityTargetRef}
         role="list"
         style={{
@@ -25,12 +25,12 @@ export const A2uiList = basicComponent(
       >
         <For each={props.children?.filter(renderable)}>
           {(node) => (
-            <Div role="listitem">
+            <div role="listitem">
               <A2uiNode node={node} />
-            </Div>
+            </div>
           )}
         </For>
-      </Div>
+      </div>
     );
   },
 );

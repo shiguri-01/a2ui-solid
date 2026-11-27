@@ -1,6 +1,6 @@
 import { createUniqueId, Show } from "solid-js";
 
-import { Input, Label, useA2uiNode } from "../../../renderer";
+import { useA2uiNode } from "../../../renderer";
 import { a2ui } from "../../../schema";
 import { basicComponent, checks, componentSchema, numberField, positiveInteger } from "../fields";
 import { ValidationMessages } from "../validation-messages";
@@ -23,9 +23,9 @@ export const A2uiSlider = basicComponent(
     return (
       <>
         <Show when={props.label}>
-          <Label for={id}>{props.label}</Label>
+          <label for={id}>{props.label}</label>
         </Show>
-        <Input
+        <input
           id={id}
           type="range"
           ref={accessibilityTargetRef}

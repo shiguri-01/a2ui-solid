@@ -1,4 +1,4 @@
-import { A2uiNode, Button, useA2uiNode } from "../../../renderer";
+import { A2uiNode, useA2uiNode } from "../../../renderer";
 import { a2ui } from "../../../schema";
 import { basicComponent, checks, choices, componentSchema } from "../fields";
 import { ValidationMessages } from "../validation-messages";
@@ -15,7 +15,7 @@ export const A2uiButton = basicComponent(
     const { accessibilityTargetRef } = useA2uiNode();
     return (
       <>
-        <Button
+        <button
           type="button"
           ref={accessibilityTargetRef}
           class={`a2ui-button a2ui-button-${props.variant}`}
@@ -23,7 +23,7 @@ export const A2uiButton = basicComponent(
           onClick={() => props.action?.()}
         >
           <A2uiNode node={props.child} />
-        </Button>
+        </button>
         <ValidationMessages validationResults={props.validationResults} />
       </>
     );

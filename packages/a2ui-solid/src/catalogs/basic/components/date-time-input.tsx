@@ -1,6 +1,6 @@
 import { createSignal, createUniqueId, Show } from "solid-js";
 
-import { Div, Input, Label, useA2uiNode } from "../../../renderer";
+import { useA2uiNode } from "../../../renderer";
 import { a2ui } from "../../../schema";
 import { basicComponent, booleanField, checks, componentSchema } from "../fields";
 import { ValidationMessages } from "../validation-messages";
@@ -44,9 +44,9 @@ export const A2uiDateTimeInput = basicComponent(
     return (
       <>
         <Show when={props.label}>
-          <Label id={id + "-label"} for={id}>
+          <label id={id + "-label"} for={id}>
             {props.label}
-          </Label>
+          </label>
         </Show>
         <Show
           when={combined()}
@@ -54,7 +54,7 @@ export const A2uiDateTimeInput = basicComponent(
             <Show
               when={props.enableTime}
               fallback={
-                <Input
+                <input
                   id={id}
                   type="date"
                   ref={accessibilityTargetRef}
@@ -65,7 +65,7 @@ export const A2uiDateTimeInput = basicComponent(
                 />
               }
             >
-              <Input
+              <input
                 id={id}
                 type="time"
                 ref={accessibilityTargetRef}
@@ -77,12 +77,12 @@ export const A2uiDateTimeInput = basicComponent(
             </Show>
           }
         >
-          <Div
+          <div
             role="group"
             ref={accessibilityTargetRef}
             aria-labelledby={props.label ? id + "-label" : undefined}
           >
-            <Input
+            <input
               id={id}
               type="date"
               aria-label="Date"
@@ -91,7 +91,7 @@ export const A2uiDateTimeInput = basicComponent(
               max={datePart(props.max) || undefined}
               onChange={(event) => write("date", event.currentTarget.value)}
             />
-            <Input
+            <input
               type="time"
               aria-label="Time"
               value={timePart(props.value) || draftTime()}
@@ -107,7 +107,7 @@ export const A2uiDateTimeInput = basicComponent(
               }
               onChange={(event) => write("time", event.currentTarget.value)}
             />
-          </Div>
+          </div>
         </Show>
         <ValidationMessages validationResults={props.validationResults} />
       </>

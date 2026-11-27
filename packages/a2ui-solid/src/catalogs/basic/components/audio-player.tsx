@@ -1,7 +1,7 @@
 import { sanitizeMediaUrl } from "@a2ui/web_core";
 import { createUniqueId, Show } from "solid-js";
 
-import { Audio, Span, useA2uiNode } from "../../../renderer";
+import { useA2uiNode } from "../../../renderer";
 import { a2ui } from "../../../schema";
 import { basicComponent, componentSchema } from "../fields";
 
@@ -16,14 +16,14 @@ export const A2uiAudioPlayer = basicComponent(
     const { accessibilityTargetRef } = useA2uiNode();
     return (
       <>
-        <Audio
+        <audio
           ref={accessibilityTargetRef}
           controls
           src={sanitizeMediaUrl(props.url)}
           aria-labelledby={!props["@accessibility"]?.label && props.description ? id : undefined}
         />
         <Show when={props.description}>
-          <Span id={id}>{props.description}</Span>
+          <span id={id}>{props.description}</span>
         </Show>
       </>
     );
