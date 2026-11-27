@@ -12,11 +12,17 @@ export default defineConfig({
   lint: {
     jsPlugins: [{ name: "vite-plus", specifier: "vite-plus/oxlint-plugin" }, "eslint-plugin-solid"],
     ignorePatterns: ["**/*.gen.*", "**/dist/**", "**/node_modules/**"],
+    plugins: ["vitest"],
     settings: solidV2.settings,
     rules: {
       "vite-plus/prefer-vite-plus-imports": "error",
       ...solidV2.rules,
+      "vitest/no-conditional-expect": "error",
+      "typescript/ban-ts-comment": [
+        "error",
+        { "ts-expect-error": "allow-with-description", "ts-ignore": true },
+      ],
     },
-    options: { typeAware: true, typeCheck: true },
+    options: { typeAware: true, typeCheck: true, reportUnusedDisableDirectives: "error" },
   },
 });

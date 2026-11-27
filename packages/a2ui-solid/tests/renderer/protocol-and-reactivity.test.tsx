@@ -7,6 +7,8 @@ import {
   AgentFunction,
   Catalog,
   ComponentModel,
+  computed as coreComputed,
+  getValue as getCoreValue,
   type OutboundActionMessage,
   RELAXED_VALIDATION,
   setValue as setCoreValue,
@@ -53,12 +55,14 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
   describe("fromA2uiSignal reactive bridge", () => {
     it("tracks @a2ui/web_core Signal updates in Solid and unsubscribes on root disposal", () => {
       const src = coreSignal("initial");
+      const readCoreValue = vi.fn<() => string>(() => getCoreValue(src));
+      const computed = coreComputed(readCoreValue);
       let readValue!: () => string;
       let disposeRoot!: () => void;
 
       createRoot((dispose) => {
         disposeRoot = dispose;
-        readValue = fromA2uiSignal(src);
+        readValue = fromA2uiSignal(computed);
         expect(readValue()).toBe("initial");
       });
 
@@ -67,15 +71,16 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
       expect(readValue()).toBe("second");
 
       disposeRoot();
-      // Updating after disposal must not throw or leak
+      readCoreValue.mockClear();
       setCoreValue(src, "after-dispose");
       flush();
+      expect(readCoreValue).not.toHaveBeenCalled();
     });
   });
 
   describe("Surface lifecycle and out-of-order streaming", () => {
     it("renders fallback until surface and root component arrive, then unmounts on deleteSurface", () => {
-      const { container, send } = mountA2uiSurface({
+      const { byA2uiId, container, send } = mountA2uiSurface({
         fallback: <div class="empty-fallback">Waiting for surface...</div>,
       });
 
@@ -83,7 +88,6 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
         "Waiting for surface...",
       );
 
-      // Step 1: createSurface with no components yet -> still shows fallback
       send([
         {
           version: "1.0",
@@ -95,7 +99,6 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
       ]);
       expect(container.querySelector(".empty-fallback")).not.toBeNull();
 
-      // Step 2: root arrives referencing a child ("greeting") that hasn't streamed yet
       send([
         {
           version: "1.0",
@@ -114,7 +117,9 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
       expect(container.querySelector(".empty-fallback")).toBeNull();
       expect(container.textContent?.trim()).toBe("");
 
-      // Step 3: pending child definition arrives -> upgrades in place!
+      const rootBeforeChildArrives = byA2uiId("root");
+      expect(rootBeforeChildArrives).not.toBeNull();
+
       send([
         {
           version: "1.0",
@@ -130,9 +135,9 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
           },
         },
       ]);
-      expect(container.textContent).toContain("Streamed Greeting!");
+      expect(byA2uiId("root")).toBe(rootBeforeChildArrives);
+      expect(byA2uiId("greeting")?.textContent).toBe("Streamed Greeting!");
 
-      // Step 4: deleteSurface tears down the rendered tree and restores fallback
       send([
         {
           version: "1.0",
@@ -320,7 +325,6 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
       expect(initialLeaves).toHaveLength(2);
       const [firstLeafBefore, secondLeafBefore] = initialLeaves;
 
-      // Update ONLY first item's data -> zero new leaf component calls, exact same DOM elements!
       send([
         {
           version: "1.0",
@@ -339,7 +343,6 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
       expect(afterDataUpdate[0]?.textContent).toBe("Alpha Updated");
       expect(afterDataUpdate[1]?.textContent).toBe("Beta");
 
-      // Append a third item -> mounts ONLY 1 new TrackedLeaf, preserving first two DOM nodes!
       send([
         {
           version: "1.0",
@@ -697,7 +700,6 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
       expect(chip.getAttribute("data-comp-id")).toBe("ext_chip");
       expect(chip.getAttribute("data-tag")).toBe("v1-initial");
 
-      // Updating @metadata reactively updates the component without replacing the DOM node
       send([
         {
           version: "1.0",
@@ -741,7 +743,6 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
       const loginBtn = byA2uiId("login_btn")!.querySelector("button")!;
 
       expect(passwordInput.type).toBe("password");
-      // Initially empty -> required & email/length checks fail -> Sign in button is disabled
       expect(loginBtn.disabled).toBe(true);
       expect(byA2uiId("email_field")!.textContent).toContain("Email is required");
       expect(byA2uiId("password_field")!.textContent).toContain("Password is required");
@@ -774,7 +775,6 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
         },
       });
 
-      // Stream each message one by one as an LLM stream would
       for (const message of scaffoldIncrementalExample.messages) {
         send([message as never]);
       }

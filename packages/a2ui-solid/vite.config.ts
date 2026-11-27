@@ -2,7 +2,7 @@ import solid from "@solidjs/vite-plugin";
 import { defineConfig, lazyPlugins } from "vite-plus";
 
 const deps = {
-  neverBundle: [/^@a2ui\//, /^@solidjs\//, /^@standard-schema\//, "solid-js"],
+  neverBundle: [/^@a2ui\//, /^@solidjs\//, /^@standard-schema\//, "dompurify", "solid-js"],
 };
 
 export default defineConfig({

@@ -78,10 +78,8 @@ describe("Standard JSON Schema component and function registration", () => {
       expectTypeOf<RichProps["items"]>().toEqualTypeOf<ComponentNode[]>();
       expectTypeOf<RichProps["isValid"]>().toEqualTypeOf<boolean | undefined>();
       expectTypeOf<RichProps["validationErrors"]>().toEqualTypeOf<string[] | undefined>();
-      // Static properties must not synthesize setters
       expectTypeOf<RichProps>().not.toHaveProperty("setStaticId");
       expectTypeOf<RichProps>().not.toHaveProperty("setTone");
-      // Raw @checks rules are consumed by the binder, not exposed as props
       expectTypeOf<RichProps>().not.toHaveProperty("@checks");
 
       expect(typeof makeImpl).toBe("function");
@@ -165,6 +163,19 @@ describe("Standard JSON Schema component and function registration", () => {
         expect(schema.safeParse({ ...valid, definitions: "" }).success).toBe(false);
         expect(schema.safeParse({ ...valid, labels: ["a", "a"] }).success).toBe(false);
       }
+    });
+
+    it("allows reference-shaped data in schema defaults", () => {
+      const defaultValue = { $ref: "#display-only" };
+      const schema = conversionOnly<Record<string, unknown>>(() => ({
+        type: "object",
+        properties: {
+          data: { type: "object", properties: { $ref: { type: "string" } }, default: defaultValue },
+        },
+      }));
+      const component = createComponentImplementation({ name: "Label", schema }, () => <div />);
+
+      expect(component.schema.safeParse({ data: defaultValue }).success).toBe(true);
     });
 
     it("rejects standalone local references that cannot be inlined safely", () => {
@@ -314,7 +325,6 @@ describe("Standard JSON Schema component and function registration", () => {
         }),
       ).toThrow(A2uiValidationError);
 
-      // Standard A2UI v1.0 envelope mixins (@accessibility, @metadata, @catalogId) must still pass!
       expect(() =>
         validator.validateComponent({
           id: "root",
@@ -326,7 +336,6 @@ describe("Standard JSON Schema component and function registration", () => {
         }),
       ).not.toThrow();
 
-      // @checks on a non-checkable component must be rejected per A2UI v1.0 spec
       expect(() =>
         validator.validateComponent({
           id: "root",
@@ -388,6 +397,27 @@ describe("Standard JSON Schema component and function registration", () => {
       }
     });
 
+    it.each([true, false])(
+      "rejects conflicting extra-property policies with additionalProperties: %s",
+      (additionalProperties) => {
+        const schema = conversionOnly<Record<string, unknown>>(() => ({
+          type: "object",
+          properties: { title: { type: "string" } },
+          additionalProperties,
+          unevaluatedProperties: !additionalProperties,
+        }));
+        expect(() =>
+          createComponentImplementation({ name: "ConflictingBag", schema }, () => <div />),
+        ).toThrow(/conflicting additionalProperties and unevaluatedProperties/);
+        expect(() =>
+          createFunctionImplementation(
+            { name: "conflictingBag", returnType: "string", schema },
+            () => "",
+          ),
+        ).toThrow(/conflicting additionalProperties and unevaluatedProperties/);
+      },
+    );
+
     it("enforces Valibot value constraints (minLength, minValue, picklist) during message processing", () => {
       const ConstrainedInput = createComponentImplementation(
         {
@@ -423,7 +453,7 @@ describe("Standard JSON Schema component and function registration", () => {
               {
                 id: "root",
                 component: "ConstrainedBox",
-                code: "ab", // violates minLength(3)
+                code: "ab",
                 priority: 3,
               },
             ],
@@ -577,7 +607,7 @@ describe("Standard JSON Schema component and function registration", () => {
       ]);
     });
 
-    it("supports pure Valibot schemas annotated with v.metadata({ $ref }) for A2UI dynamic bindings", () => {
+    it("writes through a retained Valibot field setter after its binding changes", () => {
       const ValibotDynamicProp = v.pipe(
         v.union([
           v.string(),
@@ -587,6 +617,7 @@ describe("Standard JSON Schema component and function registration", () => {
         v.metadata({ $ref: "common_types.json#/$defs/DynamicString" }),
       );
 
+      let retainedSetHeadline: ((value: string) => void) | undefined;
       const Banner = createComponentImplementation(
         {
           name: "ValibotBanner",
@@ -600,7 +631,10 @@ describe("Standard JSON Schema component and function registration", () => {
           <button
             type="button"
             class="valibot-banner"
-            onClick={() => props.setHeadline("Updated via Valibot")}
+            onClick={() => {
+              retainedSetHeadline ??= props.setHeadline;
+              retainedSetHeadline("Updated via Valibot");
+            }}
           >
             {props.headline}
           </button>
@@ -608,7 +642,7 @@ describe("Standard JSON Schema component and function registration", () => {
       );
 
       const catalog = new Catalog("https://example.com/catalogs/vbanner/v1.json", "1.0", [Banner]);
-      const { container, processor } = mountA2uiSurface({
+      const { container, processor, send } = mountA2uiSurface({
         catalogs: [catalog],
         processorOptions: { validationConfig: STRICT_VALIDATION },
         messages: [
@@ -617,7 +651,7 @@ describe("Standard JSON Schema component and function registration", () => {
             createSurface: {
               surfaceId: "main",
               catalogId: catalog.id,
-              dataModel: { title: "Initial Headline" },
+              dataModel: { title: "Initial Headline", alternate: "Alternate Headline" },
               components: [
                 {
                   id: "root",
@@ -636,6 +670,23 @@ describe("Standard JSON Schema component and function registration", () => {
       fireClick(btn);
       expect(processor.getSurface("main")?.dataModel.get("/title")).toBe("Updated via Valibot");
       expect(btn.textContent).toBe("Updated via Valibot");
+
+      send([
+        {
+          version: "1.0",
+          updateComponents: {
+            surfaceId: "main",
+            components: [
+              { id: "root", component: "ValibotBanner", headline: { "@path": "/alternate" } },
+            ],
+          },
+        },
+      ]);
+      expect(btn.textContent).toBe("Alternate Headline");
+
+      fireClick(btn);
+      expect(processor.getSurface("main")?.dataModel.get("/alternate")).toBe("Updated via Valibot");
+      expect(processor.getSurface("main")?.dataModel.get("/title")).toBe("Updated via Valibot");
     });
 
     it("accepts existing @a2ui/web_core ComponentApi entries (e.g. Catalog.fromJson and component re-skinning)", () => {
