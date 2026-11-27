@@ -1,0 +1,270 @@
+:root {
+  font:
+    1rem/1.5 system-ui,
+    sans-serif;
+  color: #20242c;
+  background: #fafafa;
+  font-synthesis: none;
+  scrollbar-gutter: stable;
+  --muted: #535c6b;
+  --line: #d9dde3;
+  --subtle-background: #eef0f3;
+  --action: #26303f;
+  --radius: 6px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  --page-padding: clamp(2rem, 6vw, 4.5rem);
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: start;
+  gap: clamp(2rem, 6vw, 4.5rem);
+  width: min(100% - clamp(1.5rem, 5vw, 2.5rem), 68rem);
+  margin: auto;
+  padding-block: var(--page-padding);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+.editor h1 {
+  font-size: clamp(1.625rem, 2.5vw, 2rem);
+  font-weight: 650;
+  line-height: 1.16;
+  letter-spacing: -0.035em;
+}
+
+.editor h1 + *,
+.editor [data-a2ui-id="root"] > * + * {
+  margin-block-start: 1rem;
+}
+
+.editor [data-a2ui-surface] {
+  max-width: 22rem;
+}
+
+.editor [data-a2ui-id="current_name"] {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.editor label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-weight: 600;
+}
+
+.editor input,
+.message-picker select {
+  width: 100%;
+  border: 1px solid #8c95a3;
+  border-radius: var(--radius);
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.editor input {
+  height: 2.75rem;
+  padding: 0 0.75rem;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.a2ui-button {
+  min-width: 4.5rem;
+  min-height: 2.5rem;
+  padding: 0.375rem 0.875rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--action);
+  color: #fff;
+  font-weight: 600;
+}
+
+.a2ui-button:hover:enabled {
+  background: #374354;
+}
+
+.a2ui-button:disabled {
+  border-color: var(--line);
+  background: var(--subtle-background);
+  color: var(--muted);
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid #325b91;
+  outline-offset: 3px;
+}
+
+.a2ui-validation {
+  margin: 0.375rem 0 0;
+  padding-left: 1rem;
+  color: #90382c;
+}
+
+/* The field shows the error. The button check keeps Save disabled. */
+.editor [data-a2ui-id="save"] > .a2ui-validation {
+  display: none;
+}
+
+.inspector {
+  position: relative;
+  min-width: 0;
+  padding-left: clamp(1.25rem, 4vw, 2.5rem);
+}
+
+.inspector::before {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 1px;
+  block-size: max(0px, calc(100svh - 2 * var(--page-padding)));
+  background: var(--line);
+  pointer-events: none;
+  content: "";
+}
+
+.inspector h2 {
+  margin-bottom: 0.625rem;
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+
+.message-views {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.message-views button {
+  min-height: 44px;
+  margin-bottom: -1px;
+  padding: 0.375rem 0.625rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.message-views button:hover {
+  background: var(--subtle-background);
+}
+
+.message-views button[aria-selected="true"] {
+  border-bottom-color: var(--action);
+  color: inherit;
+}
+
+.inspector p {
+  color: var(--muted);
+}
+
+.inspector h3 {
+  font-size: 1rem;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+.inspector pre + h3 {
+  margin-top: 1rem;
+}
+
+.message-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.625rem;
+  font-weight: 600;
+}
+
+.select-control {
+  position: relative;
+  width: min(100%, 13rem);
+}
+
+.select-control::after {
+  position: absolute;
+  top: 50%;
+  right: 0.875rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  transform: translateY(-70%) rotate(45deg);
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  color: var(--muted);
+  pointer-events: none;
+  content: "";
+}
+
+.message-picker select {
+  appearance: none;
+  display: block;
+  height: 2.5rem;
+  padding: 0 2rem 0 0.75rem;
+  font-family: ui-monospace, Consolas, monospace;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+pre {
+  max-height: 31rem;
+  margin: 0;
+  padding: 0.875rem 1rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #f3f5f7;
+  font:
+    0.875rem/1.55 ui-monospace,
+    Consolas,
+    monospace;
+}
+
+@media (max-width: 48rem) {
+  .inspector::before {
+    content: none;
+  }
+
+  main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inspector {
+    padding: 1.5rem 0 0;
+    border-top: 1px solid var(--line);
+  }
+}
+
+@media (forced-colors: active) {
+  .select-control::after {
+    content: none;
+  }
+
+  .message-picker select {
+    appearance: auto;
+    padding-right: 0.5rem;
+  }
+}
