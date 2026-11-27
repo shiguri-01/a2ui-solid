@@ -12,7 +12,7 @@ export default defineConfig({
     platform: "browser",
     plugins: [solid()],
     deps: {
-      neverBundle: [/^@a2ui\//, /^@solidjs\//, "solid-js", "zod"],
+      neverBundle: [/^@a2ui\//, /^@solidjs\//, /^@standard-schema\//, "solid-js"],
     },
   },
   test: {
