@@ -12,8 +12,9 @@
     "@solidjs/diagnostics": "catalog:",
     "@solidjs/vite-plugin": "catalog:",
     "@types/node": "catalog:",
+    "@vitest/browser-playwright": "catalog:",
     "eslint-plugin-solid": "catalog:",
-    "jsdom": "catalog:",
+    "playwright": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:"
