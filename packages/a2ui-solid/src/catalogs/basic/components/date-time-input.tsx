@@ -1,5 +1,5 @@
 import { DateTimeInputApi } from "@a2ui/web_core/catalogs/basic/v1";
-import { createEffect, createSignal, createUniqueId, Match, Show, Switch } from "solid-js";
+import { createSignal, createUniqueId, Match, Show, Switch } from "solid-js";
 
 import { useA2uiNode } from "../../../renderer";
 import { createComponentImplementation } from "../../../schema";
@@ -31,23 +31,23 @@ export const A2uiDateTimeInput: SolidComponentImplementation<
   const id = createUniqueId();
   const { accessibilityTargetRef } = useA2uiNode();
   const hasDateAndTime = () => props.enableDate && props.enableTime;
-  const [draftTime, setDraftTime] = createSignal("");
-
-  createEffect(
-    () => props.value,
-    () => {
-      setDraftTime("");
-    },
-  );
+  const [timeDraft, setTimeDraft] = createSignal(() => ({
+    modelValue: props.value,
+    enteredTime: "",
+  }));
+  const currentTime = () => {
+    const { modelValue, enteredTime } = timeDraft();
+    return timePart(modelValue) || enteredTime;
+  };
 
   const write = (type: "date" | "time", value: string) => {
     if (!hasDateAndTime()) {
       props.setValue(value);
       return;
     }
-    if (type === "time") setDraftTime(value);
+    if (type === "time") setTimeDraft((draft) => ({ ...draft, enteredTime: value }));
     const date = type === "date" ? value : datePart(props.value);
-    const time = type === "time" ? value : timePart(props.value) || draftTime();
+    const time = type === "time" ? value : currentTime();
     if (type === "time" && !date) return;
     props.setValue(date && time ? `${date}T${time}:00` : date);
   };
@@ -97,7 +97,7 @@ export const A2uiDateTimeInput: SolidComponentImplementation<
             <input
               type="time"
               aria-label="Time"
-              value={timePart(props.value) || draftTime()}
+              value={currentTime()}
               min={timeLimitForDate(props.min)}
               max={timeLimitForDate(props.max)}
               onChange={(event) => write("time", event.currentTarget.value)}

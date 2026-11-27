@@ -150,7 +150,10 @@ describe("Native Solid DOM rendering and SSR / non-DOM import safety", () => {
       ]);
 
       const surface = processor.getSurface("main");
-      const html = renderToString(() => createComponent(mod.A2uiSurface, { surface }));
+      const html = renderToString(() => createComponent(mod.A2uiSurface, {
+        surface,
+        markdownRenderer: async (text) => "<strong>" + text + "</strong>",
+      }));
       processor.dispose();
 
       if (!html.includes('data-a2ui-surface="main"')) {
@@ -158,6 +161,9 @@ describe("Native Solid DOM rendering and SSR / non-DOM import safety", () => {
       }
       if (!html.includes("Hello from SSR") || !html.includes("SSR Action")) {
         throw new Error("Missing rendered text content in SSR HTML: " + html);
+      }
+      if (html.includes("<strong>Hello from SSR</strong>")) {
+        throw new Error("Expected plain text for Markdown-enabled content in SSR HTML: " + html);
       }
       if (!html.includes("<button")) {
         throw new Error("Missing native button tag in SSR HTML: " + html);

@@ -116,13 +116,16 @@ describe("A2UI v1.0 Basic Catalog — catalog structure, display, and layout com
       expect(captionHost.querySelector("em")).not.toBeNull();
     });
 
-    it("sanitizes body Markdown, skips captions, and discards out-of-order results", async () => {
-      const resolvers = new Map<string, (html: string) => void>();
+    it("shows sanitized body Markdown when available and displays the current text otherwise", async () => {
+      const renders = new Map<
+        string,
+        { resolve: (html: string) => void; reject: (reason: Error) => void }
+      >();
 
       const { byA2uiId, send } = mountA2uiSurface({
         markdownRenderer: (md) =>
-          new Promise<string>((resolve) => {
-            resolvers.set(md, resolve);
+          new Promise<string>((resolve, reject) => {
+            renders.set(md, { resolve, reject });
           }),
         messages: [
           {
@@ -154,34 +157,36 @@ describe("A2UI v1.0 Basic Catalog — catalog structure, display, and layout com
         ],
       });
 
-      expect(resolvers.has("**not markdown**")).toBe(false);
+      expect(renders.has("**not markdown**")).toBe(false);
       expect(byA2uiId("md_caption")?.textContent).toBe("**not markdown**");
+      const body = byA2uiId("md_body")!;
+      expect(body.textContent).toBe("**first**");
 
-      send([
-        {
-          version: "1.0",
-          updateDataModel: {
-            surfaceId: "main",
-            path: "/content",
-            value: "**second**",
-          },
-        },
-      ]);
-
-      const resolveLatest = resolvers.get("**second**")!;
-      resolveLatest("<strong>SECOND</strong><script>unexpected</script>");
+      renders.get("**first**")!.resolve("<strong>FIRST</strong><script>unexpected</script>");
       await Promise.resolve();
       await Promise.resolve();
       flush();
-      expect(byA2uiId("md_body")?.querySelector("strong")?.textContent).toBe("SECOND");
-      expect(byA2uiId("md_body")?.querySelector("script")).toBeNull();
+      expect(body.querySelector("strong")?.textContent).toBe("FIRST");
+      expect(body.querySelector("script")).toBeNull();
 
-      const resolveStale = resolvers.get("**first**")!;
-      resolveStale("<strong>STALE FIRST</strong>");
+      const updateContent = (value: string) =>
+        send([{ version: "1.0", updateDataModel: { surfaceId: "main", path: "/content", value } }]);
+
+      updateContent("**second**");
+      expect(body.textContent).toBe("**second**");
+
+      updateContent("**third**");
+      renders.get("**third**")!.reject(new Error("Markdown unavailable"));
       await Promise.resolve();
       await Promise.resolve();
       flush();
-      expect(byA2uiId("md_body")?.querySelector("strong")?.textContent).toBe("SECOND");
+      expect(body.textContent).toBe("**third**");
+
+      renders.get("**second**")!.resolve("<strong>SECOND</strong>");
+      await Promise.resolve();
+      await Promise.resolve();
+      flush();
+      expect(body.textContent).toBe("**third**");
     });
 
     it("isolates markdownRenderer per <A2uiSurface> instance without global state leakage", async () => {

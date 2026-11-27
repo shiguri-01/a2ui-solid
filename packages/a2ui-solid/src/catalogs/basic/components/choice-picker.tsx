@@ -61,7 +61,7 @@ export const A2uiChoicePicker: SolidComponentImplementation<
         role={multiple() || props.displayStyle === "chips" ? "group" : "radiogroup"}
         aria-labelledby={!props["@accessibility"]?.label && props.label ? id : undefined}
       >
-        <For each={options()} keyed={false}>
+        <For each={options()} keyed={(option) => option.value}>
           {(option) => (
             <Show
               when={props.displayStyle === "chips"}
