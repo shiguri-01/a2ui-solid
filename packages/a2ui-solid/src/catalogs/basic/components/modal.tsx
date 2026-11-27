@@ -24,20 +24,21 @@ export const A2uiModal: SolidComponentImplementation<
 > = createComponentImplementation(ModalApi, (props) => {
   const { accessibilityTargetRef } = useA2uiNode();
   const [open, setOpen] = createSignal(false);
+  let dialog: HTMLDialogElement | undefined;
   const interactive = () =>
     Boolean(props.trigger?.type && interactiveTypes.has(props.trigger.type));
 
-  createEffect(
-    () => open(),
-    (isOpen) => {
-      if (!isOpen || typeof document === "undefined") return;
-      const onKeyDown = (event: KeyboardEvent) => {
-        if (event.key === "Escape") setOpen(false);
-      };
-      document.addEventListener("keydown", onKeyDown);
-      return () => document.removeEventListener("keydown", onKeyDown);
-    },
-  );
+  function dialogRef() {
+    const registerTarget = accessibilityTargetRef();
+    return (element: HTMLDialogElement) => {
+      dialog = element;
+      registerTarget(element);
+    };
+  }
+
+  createEffect(open, (isOpen) => {
+    if (isOpen && dialog?.isConnected) dialog.showModal();
+  });
 
   return (
     <>
@@ -55,32 +56,25 @@ export const A2uiModal: SolidComponentImplementation<
         <A2uiNode node={props.trigger} />
       </div>
       <Show when={open()}>
-        <div
-          class="a2ui-modal-backdrop"
-          style={{
-            position: "fixed",
-            inset: 0,
-            display: "grid",
-            "place-items": "center",
-            "background-color": "rgb(0 0 0 / 40%)",
-            "z-index": 1,
+        <dialog
+          ref={dialogRef()}
+          style={{ background: "Canvas", color: "CanvasText", border: 0, padding: 0 }}
+          onClose={() => {
+            dialog = undefined;
+            setOpen(false);
           }}
           onClick={(event) => {
-            if (event.target === event.currentTarget) setOpen(false);
+            // Fallback for Safari, which lacks closedby="any".
+            if (event.target === event.currentTarget) event.currentTarget.close();
           }}
         >
-          <div
-            ref={accessibilityTargetRef()}
-            role="dialog"
-            aria-modal="true"
-            style={{ background: "Canvas", color: "CanvasText", padding: "1rem" }}
-          >
-            <button type="button" aria-label="Close" onClick={() => setOpen(false)}>
+          <div style={{ padding: "1rem" }}>
+            <button type="button" aria-label="Close" onClick={() => dialog?.close()}>
               ×
             </button>
             <A2uiNode node={props.content} />
           </div>
-        </div>
+        </dialog>
       </Show>
     </>
   );
