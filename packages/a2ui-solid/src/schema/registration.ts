@@ -20,7 +20,8 @@ import type {
   StandardComponentDefinition,
   StandardFunctionDefinition,
 } from "../types";
-import { commonRef, type JsonSchema, jsonSchema, record } from "./standard";
+import { extraPropertiesFlag, portableAuthoredSchema } from "./portable";
+import { commonRef, type JsonSchema, record } from "./standard";
 
 type Schema = StandardJSONSchemaV1<any, any>;
 type ZodSchema = ComponentApi["schema"];
@@ -36,65 +37,6 @@ const envelopeKeys = new Set([
 
 function isCoreSchema(schema: unknown): schema is ZodSchema {
   return record(schema) && typeof schema.safeParse === "function" && record(schema._def);
-}
-
-function portableAuthoredSchema(schema: Schema, name: string): JsonSchema {
-  const { $schema: _, $defs, definitions, ...authored } = jsonSchema(schema);
-  // A standalone entry cannot carry catalog-root definitions. Inline pure refs
-  // in direct properties; keep the targets as authored rather than regenerating
-  // their JSON from Zod (which can lose refinements such as uniqueItems).
-  if (($defs !== undefined || definitions !== undefined) && record(authored.properties)) {
-    authored.properties = Object.fromEntries(
-      Object.entries(authored.properties).map(([key, property]) => {
-        const ref =
-          record(property) && Object.keys(property).length === 1 ? property.$ref : undefined;
-        const pointer =
-          typeof ref === "string" && /^#\/(\$defs|definitions)\/((?:[^/~%]|~[01])+)$/.exec(ref);
-        if (pointer) {
-          const defs = pointer[1] === "$defs" ? $defs : definitions;
-          const target = pointer[2]!.replaceAll("~1", "/").replaceAll("~0", "~");
-          if (record(defs) && Object.hasOwn(defs, target) && record(defs[target])) {
-            return [key, defs[target]];
-          }
-        }
-        return [key, property];
-      }),
-    );
-  }
-
-  // Anything still depending on local reference resolution would bind in the
-  // destination catalog. Audit without modifying nested schemas or annotations.
-  JSON.stringify(authored, (key, value: unknown) => {
-    if (typeof value !== "string") return value;
-    if (
-      (key === "$ref" && (value.startsWith("#") || /^catalog\.json(?:#|$)/.test(value))) ||
-      key === "$id" ||
-      key === "$anchor" ||
-      key === "$dynamicAnchor" ||
-      key === "$dynamicRef" ||
-      key === "$recursiveRef"
-    ) {
-      throw new TypeError(
-        `Standard JSON Schema for '${name}' supports standalone local definitions only via direct property $refs to self-contained schemas. Inline the unsupported reference or definition.`,
-      );
-    }
-    return value;
-  });
-  return authored;
-}
-
-function openClosure(schema: JsonSchema, name: string): true | undefined {
-  // Core's component and function-args loaders open these objects without a catch-all validator.
-  for (const keyword of ["additionalProperties", "unevaluatedProperties"] as const) {
-    const extra = schema[keyword];
-    if (record(extra) && Object.keys(extra).length > 0) {
-      throw new TypeError(
-        `Standard JSON Schema for '${name}' cannot enforce schema-valued ${keyword}; use a boolean, an empty schema, or declare the properties explicitly.`,
-      );
-    }
-  }
-  const extra = schema.unevaluatedProperties ?? schema.additionalProperties;
-  if (extra === true || record(extra)) return true;
 }
 
 const renderers = new WeakMap<JsonComponentApi, Component<any>>();
@@ -144,40 +86,44 @@ export function createComponentImplementation(
   if (isCoreSchema(schema))
     return { ...definition, schema, render } as SolidComponentImplementation<any>;
 
-  const authored = portableAuthoredSchema(schema, name);
-  const props = record(authored.properties) ? authored.properties : {};
-  const checkable = Boolean(definition.checkable || Object.hasOwn(props, "@checks"));
-  const ownProps = Object.fromEntries(Object.entries(props).filter(([k]) => !envelopeKeys.has(k)));
-  const ownReq = Array.isArray(authored.required)
-    ? authored.required.filter((k): k is string => typeof k === "string" && !envelopeKeys.has(k))
-    : [];
-  const allOf = [
-    ...(typeof authored.$ref === "string" ? [{ $ref: authored.$ref }] : []),
-    ...(Array.isArray(authored.allOf) ? authored.allOf : []),
-    ...(checkable ? [commonRef("Checkable")] : []),
-  ];
-  const closure = openClosure(authored, name);
-  const document: JsonSchema = {
-    ...(typeof authored.description === "string" ? { description: authored.description } : {}),
-    type: "object",
-    ...(allOf.length > 0 ? { allOf } : {}),
-    properties: { component: { const: name }, ...ownProps },
-    required: ["component", ...ownReq],
-    ...(closure !== undefined ? { unevaluatedProperties: closure } : {}),
-    ...(definition.allowedParents?.length
-      ? { allowedParents: [...definition.allowedParents] }
-      : {}),
-    ...(definition.allowedChildren?.length
-      ? { allowedChildren: [...definition.allowedChildren] }
-      : {}),
-    ...(definition.metadata !== undefined ? { metadata: definition.metadata } : {}),
-  };
   const compiled = Catalog.fromJson({
     catalogId: "urn:a2ui-solid:schema",
     protocolVersion: "1.0",
-    components: { [name]: document },
+    components: { [name]: componentDocument(definition) },
   }).components.get(name) as JsonComponentApi;
   return new JsonSolidComponent(name, compiled.jsonSchema, () => compiled.schema, render);
+}
+
+function componentDocument(definition: StandardComponentDefinition<Schema>): JsonSchema {
+  const { name, schema, allowedParents, allowedChildren, metadata } = definition;
+  const authored = portableAuthoredSchema(schema, name);
+  const properties = record(authored.properties) ? authored.properties : {};
+  const ownProperties = Object.fromEntries(
+    Object.entries(properties).filter(([key]) => !envelopeKeys.has(key)),
+  );
+  const ownRequired = Array.isArray(authored.required)
+    ? authored.required.filter((key) => typeof key === "string" && !envelopeKeys.has(key))
+    : [];
+
+  const allOf: unknown[] = [];
+  if (typeof authored.$ref === "string") allOf.push({ $ref: authored.$ref });
+  if (Array.isArray(authored.allOf)) allOf.push(...authored.allOf);
+  if (definition.checkable || Object.hasOwn(properties, "@checks")) {
+    allOf.push(commonRef("Checkable"));
+  }
+
+  const document: JsonSchema = {
+    type: "object",
+    properties: { component: { const: name }, ...ownProperties },
+    required: ["component", ...ownRequired],
+  };
+  if (extraPropertiesFlag(authored, name)) document.unevaluatedProperties = true;
+  if (allOf.length > 0) document.allOf = allOf;
+  if (typeof authored.description === "string") document.description = authored.description;
+  if (allowedParents?.length) document.allowedParents = [...allowedParents];
+  if (allowedChildren?.length) document.allowedChildren = [...allowedChildren];
+  if (metadata !== undefined) document.metadata = metadata;
+  return document;
 }
 
 export function isSolidComponentImplementation(
@@ -238,7 +184,7 @@ export function createFunctionImplementation(
   const args: JsonSchema = {
     ...restParams,
     type: "object",
-    unevaluatedProperties: openClosure(params, name) ?? false,
+    unevaluatedProperties: extraPropertiesFlag(params, name) ?? false,
   };
   const hasReqArgs = Array.isArray(args.required) && args.required.length > 0;
   const document: JsonSchema = {

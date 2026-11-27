@@ -496,6 +496,8 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
                   enableDate: true,
                   enableTime: true,
                   value: { "@path": "/combined" },
+                  min: "2026-11-27T07:00:00",
+                  max: "2026-12-25T20:00:00",
                   "@checks": [
                     {
                       condition: {
@@ -539,9 +541,13 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
       const bothTime = bothHost.querySelector<HTMLInputElement>("input[type='time']")!;
       expect(bothDate.value).toBe("2026-11-27");
       expect(bothTime.value).toBe("08:15");
+      expect(bothTime.min).toBe("07:00");
+      expect(bothTime.max).toBe("");
 
       fireChange(bothDate, "2026-12-25");
       expect(processor.getSurface("main")?.dataModel.get("/combined")).toBe("2026-12-25T08:15:00");
+      expect(bothTime.min).toBe("");
+      expect(bothTime.max).toBe("20:00");
 
       fireChange(bothTime, "19:45");
       expect(processor.getSurface("main")?.dataModel.get("/combined")).toBe("2026-12-25T19:45:00");

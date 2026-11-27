@@ -1,18 +1,22 @@
-import { isComponentNode, isWritable, PLACEHOLDER_TYPE, ResolvedBinding } from "@a2ui/web_core";
+import {
+  isComponentNode,
+  isWritable,
+  peekValue,
+  PLACEHOLDER_TYPE,
+  ResolvedBinding,
+} from "@a2ui/web_core";
 import type { JSX } from "@solidjs/web";
+import { createStore } from "solid-js";
 
 import { isSolidComponentImplementation, record } from "../schema";
 import type { ComponentNode, SolidComponentImplementation } from "../types";
+import { subscribe } from "./signals";
 
 const hostStyles = new WeakMap<object, (values: Record<string, unknown>) => JSX.CSSProperties>();
 const defaultsCache = new WeakMap<object, Record<string, unknown>>();
 const unwrappedCache = new WeakMap<object, unknown>();
 
-function memoize<T extends object, R>(
-  cache: WeakMap<object, unknown>,
-  key: T,
-  compute: () => R,
-): R {
+function memoize<R>(cache: WeakMap<object, R>, key: object, compute: () => R): R {
   if (cache.has(key)) return cache.get(key) as R;
   const value = compute();
   cache.set(key, value);
@@ -52,25 +56,25 @@ export function flexAlignment(value: unknown): string | undefined {
     : value.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`);
 }
 
-export function staticDefaults(impl: SolidComponentImplementation<any>): Record<string, unknown> {
-  return memoize(defaultsCache, impl, () => {
-    const out: Record<string, unknown> = {};
-    const shape = record(impl.schema)
-      ? typeof impl.schema.shape === "function"
-        ? impl.schema.shape()
-        : impl.schema.shape
-      : undefined;
-    if (!record(shape)) return out;
-    for (const [key, field] of Object.entries(shape)) {
-      for (let cur: unknown = field; record(cur) && record(cur._def); cur = cur._def.innerType) {
-        if (cur._def.typeName === "ZodDefault" && typeof cur._def.defaultValue === "function") {
-          out[key] = cur._def.defaultValue();
-          break;
-        }
+function schemaDefaults(schema: unknown): Record<string, unknown> {
+  if (!record(schema)) return {};
+  const shape = typeof schema.shape === "function" ? schema.shape() : schema.shape;
+  if (!record(shape)) return {};
+
+  const defaults: Record<string, unknown> = {};
+  for (const [key, field] of Object.entries(shape)) {
+    // Optional and other wrappers can hide the default on an inner type.
+    let current = field;
+    while (record(current) && record(current._def)) {
+      const definition = current._def;
+      if (definition.typeName === "ZodDefault" && typeof definition.defaultValue === "function") {
+        defaults[key] = definition.defaultValue();
+        break;
       }
+      current = definition.innerType;
     }
-    return out;
-  });
+  }
+  return defaults;
 }
 
 function resolvedValue(value: unknown): unknown {
@@ -81,43 +85,68 @@ function resolvedValue(value: unknown): unknown {
   return value;
 }
 
-export function resolvedProps(
+function resolvedProps(
   source: Record<string, unknown>,
   defaults: Record<string, unknown> = {},
-  boxed = false,
+  unwrap = (value: unknown) => value,
 ): Record<string, unknown> {
+  const read = (key: string) => unwrap(source[key]);
   const setters = new Map<string, (next: unknown) => void>();
-  const read = (key: string) => {
-    const value = source[key];
-    return boxed && typeof value === "function" ? value() : value;
-  };
+  const has = (key: PropertyKey) => key in source || Object.hasOwn(defaults, key);
+
+  function bindingSetter(key: string) {
+    const existing = setters.get(key);
+    if (existing) return existing;
+
+    const bindingKey = key[3]!.toLowerCase() + key.slice(4);
+    const setter = (next: unknown) => {
+      // A retained setter must use the current binding, not the one first read.
+      const binding = read(bindingKey);
+      if (binding instanceof ResolvedBinding && isWritable(binding)) binding.set(next);
+    };
+    setters.set(key, setter);
+    return setter;
+  }
+
   return new Proxy(Object.create(null) as Record<string, unknown>, {
     get(_, key) {
       if (typeof key !== "string") return undefined;
       if (key === "validationFailureMessages") return read("validationErrors");
-      const raw = read(key);
-      const value = raw === undefined ? undefined : resolvedValue(raw);
+      const value = resolvedValue(read(key));
       if (value !== undefined) return value;
       if (Object.hasOwn(defaults, key)) return defaults[key];
-      if (/^set[A-Z]/.test(key)) {
-        let setter = setters.get(key);
-        if (!setter) {
-          const bindingKey = key[3]!.toLowerCase() + key.slice(4);
-          setter = (next: unknown) => {
-            const binding = read(bindingKey);
-            if (binding instanceof ResolvedBinding && isWritable(binding)) binding.set(next);
-          };
-          setters.set(key, setter);
-        }
-        return setter;
-      }
+      if (/^set[A-Z]/.test(key)) return bindingSetter(key);
       return undefined;
     },
-    has: (_, key) => key in source || Object.hasOwn(defaults, key),
+    has: (_, key) => has(key),
     ownKeys: () => [...new Set([...Object.keys(source), ...Object.keys(defaults)])],
     getOwnPropertyDescriptor: (_, key) =>
-      key in source || Object.hasOwn(defaults, key)
-        ? { enumerable: true, configurable: true }
-        : undefined,
+      has(key) ? { enumerable: true, configurable: true } : undefined,
   });
+}
+
+export function createNodeProps(node: ComponentNode, impl: SolidComponentImplementation<any>) {
+  // Box values to track replacement per field without proxying core instances.
+  let previous = peekValue(node.props);
+  const [fields, setFields] = createStore<Record<string, () => unknown>>(
+    Object.fromEntries(Object.entries(previous).map(([key, value]) => [key, () => value])),
+  );
+  subscribe(node.props, (next) => {
+    setFields((draft) => {
+      for (const key of Object.keys(previous)) {
+        if (!Object.hasOwn(next, key)) delete draft[key];
+      }
+      for (const [key, value] of Object.entries(next)) {
+        if (!Object.hasOwn(previous, key) || !Object.is(previous[key], value)) {
+          draft[key] = () => value;
+        }
+      }
+      previous = next;
+    });
+  });
+
+  const defaults = memoize(defaultsCache, impl, () => schemaDefaults(impl.schema));
+  return resolvedProps(fields, defaults, (field) =>
+    typeof field === "function" ? field() : field,
+  );
 }

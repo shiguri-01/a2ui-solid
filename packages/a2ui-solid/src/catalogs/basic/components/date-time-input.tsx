@@ -1,5 +1,5 @@
 import { DateTimeInputApi } from "@a2ui/web_core/catalogs/basic/v1";
-import { createEffect, createSignal, createUniqueId, Show } from "solid-js";
+import { createEffect, createSignal, createUniqueId, Match, Show, Switch } from "solid-js";
 
 import { useA2uiNode } from "../../../renderer";
 import { createComponentImplementation } from "../../../schema";
@@ -30,7 +30,7 @@ export const A2uiDateTimeInput: SolidComponentImplementation<
 > = createComponentImplementation(DateTimeInputApi, (props) => {
   const id = createUniqueId();
   const { accessibilityTargetRef } = useA2uiNode();
-  const combined = () => props.enableDate && props.enableTime;
+  const hasDateAndTime = () => props.enableDate && props.enableTime;
   const [draftTime, setDraftTime] = createSignal("");
 
   createEffect(
@@ -41,7 +41,7 @@ export const A2uiDateTimeInput: SolidComponentImplementation<
   );
 
   const write = (type: "date" | "time", value: string) => {
-    if (!combined()) {
+    if (!hasDateAndTime()) {
       props.setValue(value);
       return;
     }
@@ -52,6 +52,11 @@ export const A2uiDateTimeInput: SolidComponentImplementation<
     props.setValue(date && time ? `${date}T${time}:00` : date);
   };
 
+  const timeLimitForDate = (limit: string | undefined) => {
+    if (datePart(limit) !== datePart(props.value)) return undefined;
+    return timePart(limit) || undefined;
+  };
+
   return (
     <>
       <Show when={props.label}>
@@ -59,69 +64,58 @@ export const A2uiDateTimeInput: SolidComponentImplementation<
           {props.label}
         </label>
       </Show>
-      <Show
-        when={combined()}
+      <Switch
         fallback={
-          <Show
-            when={props.enableTime}
-            fallback={
-              <input
-                id={id}
-                type="date"
-                ref={accessibilityTargetRef()}
-                value={datePart(props.value)}
-                min={datePart(props.min) || undefined}
-                max={datePart(props.max) || undefined}
-                onChange={(event) => write("date", event.currentTarget.value)}
-              />
-            }
-          >
-            <input
-              id={id}
-              type="time"
-              ref={accessibilityTargetRef()}
-              value={timePart(props.value)}
-              min={timePart(props.min) || undefined}
-              max={timePart(props.max) || undefined}
-              onChange={(event) => write("time", event.currentTarget.value)}
-            />
-          </Show>
-        }
-      >
-        <div
-          role="group"
-          ref={accessibilityTargetRef()}
-          aria-labelledby={
-            !props["@accessibility"]?.label && props.label ? `${id}-label` : undefined
-          }
-        >
           <input
             id={id}
             type="date"
-            aria-label="Date"
+            ref={accessibilityTargetRef()}
             value={datePart(props.value)}
             min={datePart(props.min) || undefined}
             max={datePart(props.max) || undefined}
             onChange={(event) => write("date", event.currentTarget.value)}
           />
+        }
+      >
+        <Match when={hasDateAndTime()}>
+          <div
+            role="group"
+            ref={accessibilityTargetRef()}
+            aria-labelledby={
+              !props["@accessibility"]?.label && props.label ? `${id}-label` : undefined
+            }
+          >
+            <input
+              id={id}
+              type="date"
+              aria-label="Date"
+              value={datePart(props.value)}
+              min={datePart(props.min) || undefined}
+              max={datePart(props.max) || undefined}
+              onChange={(event) => write("date", event.currentTarget.value)}
+            />
+            <input
+              type="time"
+              aria-label="Time"
+              value={timePart(props.value) || draftTime()}
+              min={timeLimitForDate(props.min)}
+              max={timeLimitForDate(props.max)}
+              onChange={(event) => write("time", event.currentTarget.value)}
+            />
+          </div>
+        </Match>
+        <Match when={props.enableTime}>
           <input
+            id={id}
             type="time"
-            aria-label="Time"
-            value={timePart(props.value) || draftTime()}
-            min={
-              datePart(props.min) === datePart(props.value)
-                ? timePart(props.min) || undefined
-                : undefined
-            }
-            max={
-              datePart(props.max) === datePart(props.value)
-                ? timePart(props.max) || undefined
-                : undefined
-            }
+            ref={accessibilityTargetRef()}
+            value={timePart(props.value)}
+            min={timePart(props.min) || undefined}
+            max={timePart(props.max) || undefined}
             onChange={(event) => write("time", event.currentTarget.value)}
           />
-        </div>
-      </Show>
+        </Match>
+      </Switch>
       <ValidationMessages validationResults={props.validationResults} />
     </>
   );
