@@ -1,7 +1,7 @@
 import { isValidUax31Identifier } from "@a2ui/web_core";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
-import type { A2uiSchemaHelpers, A2uiFieldOptions, StandardJSONSchema } from "./types";
+import type { A2uiFieldOptions, A2uiSchemaHelpers, StandardJSONSchema } from "../types";
 
 export type JsonSchema = Record<string, unknown>;
 type Schema = StandardJSONSchema<any, any>;

@@ -25,8 +25,8 @@ import {
   createComponentImplementation,
   fromA2uiSignal,
   useA2uiNode,
-} from "../src";
-import { fireClick, fireInput, mountA2uiSurface } from "./helpers";
+} from "../../src";
+import { fireClick, fireInput, mountA2uiSurface } from "../helpers";
 
 const require = createRequire(import.meta.url);
 

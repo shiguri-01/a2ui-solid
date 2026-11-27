@@ -1,17 +1,16 @@
 import {
   Catalog,
-  JsonComponentApi,
-  JsonFunctionApi,
-  createFunctionImplementation as implementCoreFunction,
   type ComponentApi,
+  createFunctionImplementation as implementCoreFunction,
   type FunctionApi,
   type FunctionImplementation,
   type InferredComponentApiSchemaType,
+  JsonComponentApi,
+  JsonFunctionApi,
 } from "@a2ui/web_core";
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 import type { Component } from "solid-js";
 
-import { commonRef, jsonSchema, record, standard, type JsonSchema } from "./schema";
 import type {
   A2uiCoreSignal,
   DataContext,
@@ -22,7 +21,8 @@ import type {
   StandardComponentDefinition,
   StandardFunctionDefinition,
   StandardJSONSchema,
-} from "./types";
+} from "../types";
+import { commonRef, type JsonSchema, jsonSchema, record, standard } from "./standard";
 
 type Schema = StandardJSONSchema<any, any>;
 type ZodSchema = ComponentApi["schema"];
@@ -163,15 +163,12 @@ export function createComponentImplementation(
     ...(definition.allowedChildren && { allowedChildren: [...definition.allowedChildren] }),
     ...(definition.metadata && { metadata: definition.metadata }),
   };
-  // Use the core's canonical check schema for both envelope validation and binding.
   const runtimeProperties: JsonSchema = Object.fromEntries(
     Object.entries(document.properties).filter(([key]) => !envelopeKeys.has(key)),
   );
   const extraSchema = record(authored.additionalProperties)
     ? authored.additionalProperties
     : undefined;
-  // The core component loader opens the object for an additionalProperties
-  // schema. Compile the extra-value schema as a field and install it as a catchall.
   let extraKey = "a2uiAdditionalProperty";
   if (extraSchema) {
     while (Object.hasOwn(runtimeProperties, extraKey)) extraKey += "_";
@@ -218,6 +215,7 @@ export function isSolidComponentImplementation(
 }
 
 const handlers = new WeakMap<JsonFunctionApi, FunctionImplementation["execute"]>();
+
 class JsonSolidFunction extends JsonFunctionApi implements FunctionImplementation {
   constructor(
     api: JsonFunctionApi,

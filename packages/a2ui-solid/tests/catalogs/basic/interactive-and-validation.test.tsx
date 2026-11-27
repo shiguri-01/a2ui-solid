@@ -1,8 +1,14 @@
 import { STRICT_VALIDATION } from "@a2ui/web_core";
 import { describe, expect, it } from "vite-plus/test";
 
-import { BASIC_CATALOG_ID } from "../src";
-import { fireChange, fireCheckboxChange, fireClick, fireInput, mountA2uiSurface } from "./helpers";
+import { BASIC_CATALOG_ID } from "../../../src";
+import {
+  fireChange,
+  fireCheckboxChange,
+  fireClick,
+  fireInput,
+  mountA2uiSurface,
+} from "../../helpers";
 
 describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components", () => {
   describe("Button", () => {
