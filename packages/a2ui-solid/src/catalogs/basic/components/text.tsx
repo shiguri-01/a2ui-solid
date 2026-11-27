@@ -1,6 +1,6 @@
 import { TextApi } from "@a2ui/web_core/catalogs/basic/v1";
 import DOMPurify from "dompurify";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createMemo, Loading, Show } from "solid-js";
 
 import { useA2uiNode, useMarkdownRenderer } from "../../../renderer";
 import { createComponentImplementation } from "../../../schema";
@@ -12,7 +12,6 @@ import type {
 } from "../../../types";
 
 async function renderMarkdownNodes(renderer: MarkdownRenderer, text: string) {
-  if (!DOMPurify.isSupported) return undefined;
   try {
     const fragment = DOMPurify.sanitize(await renderer(text), { RETURN_DOM_FRAGMENT: true });
     return Array.from(fragment.childNodes);
@@ -29,36 +28,26 @@ export const A2uiText: SolidComponentImplementation<
 > = createComponentImplementation(TextApi, (props) => {
   const markdownRenderer = useMarkdownRenderer();
   const { accessibilityTargetRef } = useA2uiNode();
-  const [markdownNodes, setMarkdownNodes] = createSignal<ChildNode[]>();
   const role = () =>
     props["@accessibility"]?.label || props["@accessibility"]?.description ? "note" : undefined;
 
-  createEffect(
-    () => ({
-      text: props.text,
-      renderer: props.variant === "caption" ? undefined : markdownRenderer(),
-    }),
-    ({ text, renderer }) => {
-      setMarkdownNodes(undefined);
-      if (!renderer || typeof text !== "string") return;
-      let active = true;
-      void renderMarkdownNodes(renderer, text).then((nodes) => {
-        if (active) setMarkdownNodes(nodes);
-      });
-      return () => {
-        active = false;
-      };
-    },
-  );
+  const markdownNodes = createMemo(() => {
+    if (!DOMPurify.isSupported || props.variant === "caption") return undefined;
+    const renderer = markdownRenderer();
+    const text = props.text;
+    return renderer && typeof text === "string" ? renderMarkdownNodes(renderer, text) : undefined;
+  });
 
   return (
     <Show
       when={props.variant === "caption"}
       fallback={
         <span ref={accessibilityTargetRef()} role={role()}>
-          <Show when={markdownNodes()} fallback={props.text}>
-            <span>{markdownNodes()}</span>
-          </Show>
+          <Loading on={[props.text, markdownRenderer()]} fallback={props.text}>
+            <Show when={markdownNodes()} fallback={props.text}>
+              <span>{markdownNodes()}</span>
+            </Show>
+          </Loading>
         </span>
       }
     >

@@ -242,8 +242,22 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
   });
 
   describe("ChoicePicker", () => {
-    it("supports mutuallyExclusive radio group, multipleSelection checkboxes, chips displayStyle, filtering, and warning vs error @checks", () => {
-      const { byA2uiId, processor } = mountA2uiSurface({
+    it("supports selection, filtering, live options, and validation across display modes", () => {
+      const frameworks = {
+        id: "cp_multi",
+        component: "ChoicePicker",
+        label: "Frameworks",
+        variant: "multipleSelection",
+        filterable: true,
+        options: [
+          { label: "Vue", value: "vue" },
+          { label: "SolidJS", value: "solid" },
+          { label: "Svelte", value: "svelte" },
+        ],
+        value: { "@path": "/multiChoice" },
+        "@checks": [{ condition: { "@path": "/softWarning" } }],
+      };
+      const { byA2uiId, processor, send } = mountA2uiSurface({
         processorOptions: { validationConfig: STRICT_VALIDATION },
         messages: [
           {
@@ -279,20 +293,7 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
                   ],
                   value: { "@path": "/singleChoice" },
                 },
-                {
-                  id: "cp_multi",
-                  component: "ChoicePicker",
-                  label: "Frameworks",
-                  variant: "multipleSelection",
-                  filterable: true,
-                  options: [
-                    { label: "SolidJS", value: "solid" },
-                    { label: "Svelte", value: "svelte" },
-                    { label: "Vue", value: "vue" },
-                  ],
-                  value: { "@path": "/multiChoice" },
-                  "@checks": [{ condition: { "@path": "/softWarning" } }],
-                },
+                frameworks,
                 {
                   id: "cp_chips",
                   component: "ChoicePicker",
@@ -320,7 +321,6 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
         ],
       });
 
-      // 1. Mutually exclusive radio group
       const singleHost = byA2uiId("cp_single")!;
       const radioGroup = singleHost.querySelector("[role='radiogroup']")!;
       expect(radioGroup).not.toBeNull();
@@ -336,10 +336,24 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
       fireCheckboxChange(radios[1]!, true);
       expect(processor.getSurface("main")?.dataModel.get("/singleChoice")).toEqual(["rs"]);
 
-      // 2. Multiple selection + filterable + warning check (severity: 'warning' keeps isValid === true!)
       const multiHost = byA2uiId("cp_multi")!;
       const multiGroup = multiHost.querySelector("[role='group']")!;
       expect(multiGroup.hasAttribute("aria-invalid")).toBe(false);
+
+      multiGroup.querySelector<HTMLInputElement>('input[value="svelte"]')!.focus();
+      send([
+        {
+          version: "1.0",
+          updateComponents: {
+            surfaceId: "main",
+            components: [
+              { ...frameworks, options: frameworks.options.filter(({ value }) => value !== "vue") },
+            ],
+          },
+        },
+      ]);
+      expect(multiGroup.querySelector('input[value="vue"]')).toBeNull();
+      expect(document.activeElement?.matches('input[value="svelte"]')).toBe(true);
 
       const filterInput = multiHost.querySelector<HTMLInputElement>(
         "input[aria-label='Filter options']",
@@ -358,7 +372,6 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
         "svelte",
       ]);
 
-      // 3. Chips displayStyle + required error check
       const chipsHost = byA2uiId("cp_chips")!;
       const chipsGroup = chipsHost.querySelector("[role='group']")!;
       expect(chipsGroup.getAttribute("aria-invalid")).toBe("true");
@@ -449,8 +462,8 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
   });
 
   describe("DateTimeInput", () => {
-    it("normalizes ISO 8601 values (stripping Z/seconds for HTML5 inputs) across date-only, time-only, and combined modes", () => {
-      const { byA2uiId, processor } = mountA2uiSurface({
+    it("formats model values and synchronizes edits in date-only, time-only, and combined modes", () => {
+      const { byA2uiId, processor, send } = mountA2uiSurface({
         processorOptions: { validationConfig: STRICT_VALIDATION },
         messages: [
           {
@@ -508,7 +521,6 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
         ],
       });
 
-      // 1. Default (enableDate & enableTime omitted) -> date input
       const defaultHost = byA2uiId("dt_default")!;
       const dateOnlyInput = defaultHost.querySelector<HTMLInputElement>("input[type='date']")!;
       expect(dateOnlyInput).not.toBeNull();
@@ -520,7 +532,6 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
       fireChange(dateOnlyInput, "2026-12-01");
       expect(processor.getSurface("main")?.dataModel.get("/defaultDate")).toBe("2026-12-01");
 
-      // 2. Time-only (enableTime: true, enableDate omitted) -> time input
       const timeHost = byA2uiId("dt_time")!;
       expect(timeHost.querySelector("input[type='date']")).toBeNull();
       const timeOnlyInput = timeHost.querySelector<HTMLInputElement>("input[type='time']")!;
@@ -529,7 +540,6 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
       fireChange(timeOnlyInput, "16:20");
       expect(processor.getSurface("main")?.dataModel.get("/onlyTime")).toBe("16:20");
 
-      // 3. Combined (enableDate: true, enableTime: true) -> group with both date and time inputs
       const bothHost = byA2uiId("dt_both")!;
       expect(bothHost.querySelector("[role='group']")).not.toBeNull();
       const bothDate = bothHost.querySelector<HTMLInputElement>("input[type='date']")!;
@@ -546,6 +556,24 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
 
       fireChange(bothTime, "19:45");
       expect(processor.getSurface("main")?.dataModel.get("/combined")).toBe("2026-12-25T19:45:00");
+
+      const model = processor.getSurface("main")!.dataModel;
+      const setMeetingFromModel = (value: string) =>
+        send([
+          { version: "1.0", updateDataModel: { surfaceId: "main", path: "/combined", value } },
+        ]);
+
+      setMeetingFromModel("");
+      fireChange(bothTime, "09:30");
+      expect(model.get("/combined")).toBe("");
+      fireChange(bothDate, "2026-12-01");
+      expect(model.get("/combined")).toBe("2026-12-01T09:30:00");
+
+      setMeetingFromModel("");
+      fireChange(bothTime, "11:45");
+      setMeetingFromModel("2026-12-02");
+      expect(bothDate.value).toBe("2026-12-02");
+      expect(bothTime.value).toBe("");
     });
   });
 });
