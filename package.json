@@ -6,7 +6,6 @@
   "scripts": {
     "build": "vp run -r build",
     "test": "vp run -r test",
-    "dev": "vp -C examples/playground dev",
     "prepare": "vp config"
   },
   "devDependencies": {
