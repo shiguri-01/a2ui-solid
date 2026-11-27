@@ -1,19 +1,28 @@
-import { type Accessor, createEffect, createSignal } from "solid-js";
+import { type Accessor, createEffect, createSignal, onCleanup } from "solid-js";
 
 import type { ComponentNode, ResolvedAccessibility } from "../types";
 
-function elementRef<T extends Element>(onRegister?: (element: T) => void) {
+function elementRef<T extends Element>(initialize?: (element: T) => void) {
   const [current, setCurrent] = createSignal<T>();
-  const ref = (element: T) => {
-    onRegister?.(element);
+  let active: symbol | undefined;
+  function register(element: T, registration: symbol) {
+    active = registration;
+    initialize?.(element);
     setCurrent(() => element);
-  };
+  }
+  function ref(element: T): void;
+  function ref(): (element: T) => void;
+  function ref(element?: T) {
+    const registration = Symbol();
+    if (element) return register(element, registration);
+    onCleanup(() => {
+      if (active !== registration) return;
+      active = undefined;
+      setCurrent(undefined);
+    });
+    return (element: T) => register(element, registration);
+  }
   return [current, ref] as const;
-}
-
-function setAria(element: Element, name: string, value: string | undefined) {
-  if (value === undefined) element.removeAttribute(name);
-  else element.setAttribute(name, value);
 }
 
 export function useAccessibility(
@@ -21,70 +30,47 @@ export function useAccessibility(
   accessibility: Accessor<ResolvedAccessibility | undefined>,
   invalid: Accessor<boolean>,
 ) {
-  const [host, hostRef] = elementRef<HTMLElement>();
   const [target, accessibilityTargetRef] = elementRef<Element>();
   const [errors, validationErrorsRef] = elementRef<HTMLElement>((element) => {
-    element.id ||= node.id + "-errors";
+    element.id ||= `${node.id}-errors`;
   });
-  let labelledElement: Element | undefined;
-  let originalLabel: string | undefined;
-  let originalDescription: string | undefined;
-  let validationId: string | undefined;
-  let fallbackRole = false;
 
   createEffect(
-    () => ({
-      host: host(),
-      target: target(),
-      errorId: errors()?.id,
-      attributes: accessibility(),
-      invalid: invalid(),
-    }),
-    (state) => {
-      if (!state.host) return;
-      const { host, target, attributes } = state;
-      const element = target ?? host;
-      const hidden = attributes?.hidden;
-      setAria(host, "aria-live", attributes?.live);
-      setAria(host, "aria-hidden", hidden === undefined ? undefined : String(!!hidden));
-      host.toggleAttribute("inert", !!hidden);
-      host.inert = !!hidden;
-
-      if (element !== labelledElement) {
-        labelledElement = element;
-        originalLabel = element.getAttribute("aria-label") ?? undefined;
-        originalDescription = element.getAttribute("aria-description") ?? undefined;
-        validationId = undefined;
-      }
-      setAria(element, "aria-label", attributes?.label ?? originalLabel);
-      setAria(element, "aria-description", attributes?.description ?? originalDescription);
-      setAria(element, "aria-invalid", state.invalid ? "true" : undefined);
-      if (target) {
-        host.removeAttribute("aria-label");
-        host.removeAttribute("aria-description");
-      }
-
-      if (!target && (attributes?.label || attributes?.description)) {
-        if (!host.hasAttribute("role")) {
-          host.setAttribute("role", "group");
-          fallbackRole = true;
+    () => ({ target: target(), attrs: accessibility(), errors: errors(), invalid: invalid() }),
+    ({ target, attrs, errors, invalid }) => {
+      if (!target) return;
+      const errorId = invalid ? errors?.id : undefined;
+      const attributes = {
+        "aria-label": attrs?.label,
+        "aria-description": attrs?.description,
+        "aria-invalid": invalid ? "true" : undefined,
+      };
+      const previous = Object.entries(attributes).flatMap(([name, value]) => {
+        if (value === undefined) return [];
+        const original = target.getAttribute(name);
+        target.setAttribute(name, value);
+        return [[name, original, value] as const];
+      });
+      const tokens = new Set(target.getAttribute("aria-describedby")?.match(/\S+/g));
+      const added = errorId && !tokens.has(errorId);
+      if (added) target.setAttribute("aria-describedby", [...tokens, errorId].join(" "));
+      return () => {
+        for (const [name, original, applied] of previous) {
+          if (target.getAttribute(name) !== applied) continue;
+          if (original === null) target.removeAttribute(name);
+          else target.setAttribute(name, original);
         }
-      } else if (fallbackRole && host.getAttribute("role") === "group") {
-        host.removeAttribute("role");
-        fallbackRole = false;
-      }
-
-      const nextId = state.invalid ? state.errorId : undefined;
-      if (validationId || nextId) {
-        const tokens = new Set(
-          (element.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean),
-        );
-        if (validationId) tokens.delete(validationId);
-        if (nextId) tokens.add(nextId);
-        setAria(element, "aria-describedby", tokens.size ? [...tokens].join(" ") : undefined);
-        validationId = nextId;
-      }
+        if (added) {
+          const remaining = target
+            .getAttribute("aria-describedby")
+            ?.match(/\S+/g)
+            ?.filter((token) => token !== errorId);
+          if (remaining?.length) target.setAttribute("aria-describedby", remaining.join(" "));
+          else target.removeAttribute("aria-describedby");
+        }
+      };
     },
   );
-  return { hostRef, accessibilityTargetRef, validationErrorsRef };
+
+  return { target, accessibilityTargetRef, validationErrorsRef };
 }

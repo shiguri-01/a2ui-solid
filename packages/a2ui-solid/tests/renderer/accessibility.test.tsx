@@ -1,6 +1,6 @@
 import { Catalog, STRICT_VALIDATION } from "@a2ui/web_core";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
-import { Show } from "solid-js";
+import { createSignal, flush, Show } from "solid-js";
 import * as v from "valibot";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -80,7 +80,6 @@ describe("A2UI v1.0 Accessibility & ARIA Conformance", () => {
       // aria-hidden-focus invariant: focusable button inside aria-hidden='true' subtree MUST have an [inert] ancestor
       const hiddenRow = byA2uiId("hidden_row")!;
       expect(hiddenRow.getAttribute("aria-hidden")).toBe("true");
-      expect(hiddenRow.inert).toBe(true);
       expect(hiddenRow.hasAttribute("inert")).toBe(true);
 
       const nestedBtn = container.querySelector("button")!;
@@ -108,7 +107,6 @@ describe("A2UI v1.0 Accessibility & ARIA Conformance", () => {
 
       expect(noteEl.getAttribute("aria-label")).toBe("Updated Status");
       expect(hiddenRow.getAttribute("aria-hidden")).toBe("false");
-      expect(hiddenRow.inert).toBe(false);
       expect(hiddenRow.hasAttribute("inert")).toBe(false);
 
       // Setting DynamicBoolean path to null coerces to false per A2UI v1.0 spec
@@ -123,18 +121,26 @@ describe("A2UI v1.0 Accessibility & ARIA Conformance", () => {
         },
       ]);
       expect(hiddenRow.getAttribute("aria-hidden")).toBe("false");
-      expect(hiddenRow.inert).toBe(false);
+      expect(hiddenRow.hasAttribute("inert")).toBe(false);
     });
   });
 
   describe("Custom component accessibility contracts (group fallback vs accessibilityTargetRef)", () => {
-    it("assigns role='group' + aria-label/aria-description on host when custom component marks no target, while preserving explicit roles", () => {
+    it("places the accessible name and description on the current target or the host fallback", () => {
+      const [showTarget, setShowTarget] = createSignal(true);
       const PlainWidget = createComponentImplementation(
         {
           name: "PlainWidget",
           schema: toStandardJsonSchema(v.strictObject({ text: v.string() })),
         },
-        (props) => <div class="plain-inner">{props.text}</div>,
+        (props) => {
+          const { accessibilityTargetRef } = useA2uiNode();
+          return (
+            <Show when={showTarget()} fallback={<span>{props.text}</span>}>
+              <button ref={accessibilityTargetRef()}>{props.text}</button>
+            </Show>
+          );
+        },
       );
 
       const catalog = new Catalog("https://example.com/catalogs/a11y-custom/v1.json", "1.0", [
@@ -167,6 +173,12 @@ describe("A2UI v1.0 Accessibility & ARIA Conformance", () => {
       });
 
       const host = byA2uiId("root")!;
+      expect(host.querySelector("button")?.getAttribute("aria-label")).toBe("Summary Group");
+      expect(host.hasAttribute("aria-label")).toBe(false);
+
+      setShowTarget(false);
+      flush();
+      expect(host.querySelector("button")).toBeNull();
       expect(host.getAttribute("role")).toBe("group");
       expect(host.getAttribute("aria-label")).toBe("Summary Group");
       expect(host.getAttribute("aria-description")).toBe("Detailed summary group");
@@ -213,7 +225,7 @@ describe("A2UI v1.0 Accessibility & ARIA Conformance", () => {
                 onInput={(e) => props.setValue(e.currentTarget.value)}
               />
               <Show when={props.isValid === false && (props.validationErrors?.length ?? 0) > 0}>
-                <div ref={validationErrorsRef} class="field-errors">
+                <div ref={validationErrorsRef()} class="field-errors">
                   {props.validationErrors?.join(", ")}
                 </div>
               </Show>

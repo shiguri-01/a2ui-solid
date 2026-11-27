@@ -4,11 +4,10 @@ import {
   createFunctionImplementation as implementCoreFunction,
   type FunctionApi,
   type FunctionImplementation,
-  type InferredComponentApiSchemaType,
   JsonComponentApi,
   JsonFunctionApi,
 } from "@a2ui/web_core";
-import type { StandardSchemaV1 } from "@standard-schema/spec";
+import type { StandardJSONSchemaV1 } from "@standard-schema/spec";
 import type { Component } from "solid-js";
 
 import type {
@@ -20,84 +19,86 @@ import type {
   SolidComponentImplementation,
   StandardComponentDefinition,
   StandardFunctionDefinition,
-  StandardJSONSchema,
 } from "../types";
-import { commonRef, type JsonSchema, jsonSchema, record, standard } from "./standard";
+import { commonRef, type JsonSchema, jsonSchema, record } from "./standard";
 
-type Schema = StandardJSONSchema<any, any>;
+type Schema = StandardJSONSchemaV1<any, any>;
 type ZodSchema = ComponentApi["schema"];
-type CoreObjectSchema = ZodSchema & {
-  shape: Record<string, ZodSchema>;
-  omit(keys: Record<string, true>): CoreObjectSchema;
-  catchall(schema: ZodSchema): ZodSchema;
-};
-const envelopeKeys = new Set(["@accessibility", "@metadata", "@catalogId", "@checks"]);
+
+const envelopeKeys = new Set([
+  "id",
+  "component",
+  "@accessibility",
+  "@metadata",
+  "@catalogId",
+  "@checks",
+]);
 
 function isCoreSchema(schema: unknown): schema is ZodSchema {
   return record(schema) && typeof schema.safeParse === "function" && record(schema._def);
 }
 
-function withStandardValidation(
-  base: ZodSchema,
-  authored: Schema,
-  json: JsonSchema,
-  component = false,
-): ZodSchema {
-  const declared = record(json.properties) ? json.properties : {};
-  return base.superRefine((value: unknown, context) => {
-    const input =
-      component && record(value)
-        ? Object.fromEntries(
-            Object.entries(value).filter(
-              ([key]) => !envelopeKeys.has(key) || Object.hasOwn(declared, key),
-            ),
-          )
-        : value;
-    const result = standard(authored).validate(input);
-    if (result instanceof Promise) {
-      void result.catch(() => undefined);
-      context.addIssue({
-        code: "custom",
-        message: "A2UI requires synchronous Standard Schema wire validation.",
-      });
-      return;
+function portableAuthoredSchema(schema: Schema, name: string): JsonSchema {
+  const { $schema: _, $defs, definitions, ...authored } = jsonSchema(schema);
+  // A standalone entry cannot carry catalog-root definitions. Inline pure refs
+  // in direct properties; keep the targets as authored rather than regenerating
+  // their JSON from Zod (which can lose refinements such as uniqueItems).
+  if (($defs !== undefined || definitions !== undefined) && record(authored.properties)) {
+    authored.properties = Object.fromEntries(
+      Object.entries(authored.properties).map(([key, property]) => {
+        const ref =
+          record(property) && Object.keys(property).length === 1 ? property.$ref : undefined;
+        const pointer =
+          typeof ref === "string" && /^#\/(\$defs|definitions)\/((?:[^/~%]|~[01])+)$/.exec(ref);
+        if (pointer) {
+          const defs = pointer[1] === "$defs" ? $defs : definitions;
+          const target = pointer[2]!.replaceAll("~1", "/").replaceAll("~0", "~");
+          if (record(defs) && Object.hasOwn(defs, target) && record(defs[target])) {
+            return [key, defs[target]];
+          }
+        }
+        return [key, property];
+      }),
+    );
+  }
+
+  // Anything still depending on local reference resolution would bind in the
+  // destination catalog. Audit without modifying nested schemas or annotations.
+  JSON.stringify(authored, (key, value: unknown) => {
+    if (typeof value !== "string") return value;
+    if (
+      (key === "$ref" && (value.startsWith("#") || /^catalog\.json(?:#|$)/.test(value))) ||
+      key === "$id" ||
+      key === "$anchor" ||
+      key === "$dynamicAnchor" ||
+      key === "$dynamicRef" ||
+      key === "$recursiveRef"
+    ) {
+      throw new TypeError(
+        `Standard JSON Schema for '${name}' supports standalone local definitions only via direct property $refs to self-contained schemas. Inline the unsupported reference or definition.`,
+      );
     }
-    for (const issue of result.issues ?? []) {
-      const path =
-        issue.path?.map((segment) => (typeof segment === "object" ? segment.key : segment)) ?? [];
-      if (isDynamicIssue(input, json, path)) continue;
-      context.addIssue({
-        code: "custom",
-        message: issue.message,
-        path: path.filter((key): key is string | number => typeof key !== "symbol"),
-      });
-    }
+    return value;
   });
+  return authored;
 }
 
-function isDynamicIssue(value: unknown, json: unknown, path: readonly PropertyKey[]): boolean {
-  if (!record(json)) return false;
-  if (
-    record(value) &&
-    (typeof value["@path"] === "string" || typeof value["@call"] === "string") &&
-    typeof json.$ref === "string" &&
-    /\/Dynamic\w+$/.test(json.$ref)
-  )
-    return true;
-  const [key, ...rest] = path;
-  if (key === undefined) return false;
-  if (typeof key === "number" && Array.isArray(value))
-    return isDynamicIssue(value[key], json.items, rest);
-  if (typeof key === "string" && record(value) && record(json.properties)) {
-    return isDynamicIssue(value[key], json.properties[key], rest);
+function openClosure(schema: JsonSchema, name: string): true | undefined {
+  // Core's component and function-args loaders open these objects without a catch-all validator.
+  for (const keyword of ["additionalProperties", "unevaluatedProperties"] as const) {
+    const extra = schema[keyword];
+    if (record(extra) && Object.keys(extra).length > 0) {
+      throw new TypeError(
+        `Standard JSON Schema for '${name}' cannot enforce schema-valued ${keyword}; use a boolean, an empty schema, or declare the properties explicitly.`,
+      );
+    }
   }
-  return false;
+  const extra = schema.unevaluatedProperties ?? schema.additionalProperties;
+  if (extra === true || record(extra)) return true;
 }
 
 const renderers = new WeakMap<JsonComponentApi, Component<any>>();
 
-// The core freezes JSON entries and associates their authored definitions by
-// object identity. A prototype getter adds a renderer without copying the entry.
 class JsonSolidComponent extends JsonComponentApi implements SolidComponentImplementation<any> {
   constructor(
     name: string,
@@ -108,22 +109,24 @@ class JsonSolidComponent extends JsonComponentApi implements SolidComponentImple
     super(name, definition, derive);
     renderers.set(this, render);
   }
-
   get render(): Component<any> {
     return renderers.get(this)!;
   }
 }
 
 export function createComponentImplementation<
-  S extends StandardJSONSchema<any, Record<string, any>>,
+  S extends StandardJSONSchemaV1<any, Record<string, any>>,
 >(
   definition: StandardComponentDefinition<S>,
-  render: Component<ResolveSolidProps<StandardSchemaV1.InferOutput<S>>>,
-): SolidComponentImplementation<ResolveSolidProps<StandardSchemaV1.InferOutput<S>>>;
-export function createComponentImplementation<Api extends ComponentApi>(
-  api: Api,
-  render: Component<ResolveSolidProps<InferredComponentApiSchemaType<Api>>>,
-): SolidComponentImplementation<ResolveSolidProps<InferredComponentApiSchemaType<Api>>>;
+  render: Component<ResolveSolidProps<StandardJSONSchemaV1.InferOutput<S>>>,
+): SolidComponentImplementation<ResolveSolidProps<StandardJSONSchemaV1.InferOutput<S>>>;
+export function createComponentImplementation<P extends object>(
+  component: SolidComponentImplementation<P>,
+  render: Component<P>,
+): SolidComponentImplementation<P>;
+export function createComponentImplementation<
+  P extends object = ResolveSolidProps<Record<string, unknown>>,
+>(api: ComponentApi, render: Component<P>): SolidComponentImplementation<P>;
 export function createComponentImplementation(
   definitionOrApi: unknown,
   render: Component<any>,
@@ -141,66 +144,40 @@ export function createComponentImplementation(
   if (isCoreSchema(schema))
     return { ...definition, schema, render } as SolidComponentImplementation<any>;
 
-  const authored = jsonSchema(schema);
-  const properties = record(authored.properties) ? authored.properties : {};
-  const checkable = definition.checkable || Object.hasOwn(properties, "@checks");
-  const required = Array.isArray(authored.required) ? authored.required : [];
-  const document = {
-    ...authored,
+  const authored = portableAuthoredSchema(schema, name);
+  const props = record(authored.properties) ? authored.properties : {};
+  const checkable = Boolean(definition.checkable || Object.hasOwn(props, "@checks"));
+  const ownProps = Object.fromEntries(Object.entries(props).filter(([k]) => !envelopeKeys.has(k)));
+  const ownReq = Array.isArray(authored.required)
+    ? authored.required.filter((k): k is string => typeof k === "string" && !envelopeKeys.has(k))
+    : [];
+  const allOf = [
+    ...(typeof authored.$ref === "string" ? [{ $ref: authored.$ref }] : []),
+    ...(Array.isArray(authored.allOf) ? authored.allOf : []),
+    ...(checkable ? [commonRef("Checkable")] : []),
+  ];
+  const closure = openClosure(authored, name);
+  const document: JsonSchema = {
+    ...(typeof authored.description === "string" ? { description: authored.description } : {}),
     type: "object",
-    properties: {
-      ...properties,
-      id: commonRef("ComponentId"),
-      component: { const: name },
-      "@accessibility": commonRef("AccessibilityAttributes"),
-      "@metadata": commonRef("ComponentCommon/properties/@metadata"),
-      "@catalogId": commonRef("ComponentCommon/properties/@catalogId"),
-      ...(checkable ? { "@checks": commonRef("Checkable#/properties/@checks") } : {}),
-    },
-    required: [...new Set(["id", "component", ...required])],
-    additionalProperties: authored.additionalProperties ?? false,
-    ...(definition.allowedParents && { allowedParents: [...definition.allowedParents] }),
-    ...(definition.allowedChildren && { allowedChildren: [...definition.allowedChildren] }),
-    ...(definition.metadata && { metadata: definition.metadata }),
-  };
-  const runtimeProperties: JsonSchema = Object.fromEntries(
-    Object.entries(document.properties).filter(([key]) => !envelopeKeys.has(key)),
-  );
-  const extraSchema = record(authored.additionalProperties)
-    ? authored.additionalProperties
-    : undefined;
-  let extraKey = "a2uiAdditionalProperty";
-  if (extraSchema) {
-    while (Object.hasOwn(runtimeProperties, extraKey)) extraKey += "_";
-    runtimeProperties[extraKey] = extraSchema;
-  }
-  const runtimeDocument = {
-    ...document,
-    properties: runtimeProperties,
-    allOf: [
-      ...(Array.isArray(authored.allOf) ? authored.allOf : []),
-      { $ref: commonRef("ComponentCommon").$ref },
-      ...(checkable ? [commonRef("Checkable")] : []),
-    ],
+    ...(allOf.length > 0 ? { allOf } : {}),
+    properties: { component: { const: name }, ...ownProps },
+    required: ["component", ...ownReq],
+    ...(closure !== undefined ? { unevaluatedProperties: closure } : {}),
+    ...(definition.allowedParents?.length
+      ? { allowedParents: [...definition.allowedParents] }
+      : {}),
+    ...(definition.allowedChildren?.length
+      ? { allowedChildren: [...definition.allowedChildren] }
+      : {}),
+    ...(definition.metadata !== undefined ? { metadata: definition.metadata } : {}),
   };
   const compiled = Catalog.fromJson({
     catalogId: "urn:a2ui-solid:schema",
     protocolVersion: "1.0",
-    $defs: authored.$defs,
-    components: { [name]: runtimeDocument },
-  }).components.get(name)!;
-  return new JsonSolidComponent(
-    name,
-    document,
-    () => {
-      const compiledObject = compiled.schema as CoreObjectSchema;
-      const base = extraSchema
-        ? compiledObject.omit({ [extraKey]: true }).catchall(compiledObject.shape[extraKey]!)
-        : compiledObject;
-      return withStandardValidation(base, schema, authored, true);
-    },
-    render,
-  );
+    components: { [name]: document },
+  }).components.get(name) as JsonComponentApi;
+  return new JsonSolidComponent(name, compiled.jsonSchema, () => compiled.schema, render);
 }
 
 export function isSolidComponentImplementation(
@@ -217,27 +194,22 @@ export function isSolidComponentImplementation(
 const handlers = new WeakMap<JsonFunctionApi, FunctionImplementation["execute"]>();
 
 class JsonSolidFunction extends JsonFunctionApi implements FunctionImplementation {
-  constructor(
-    api: JsonFunctionApi,
-    execute: FunctionImplementation["execute"],
-    derive = () => api.schema,
-  ) {
-    super(api.name, api.jsonSchema, derive);
+  constructor(api: JsonFunctionApi, execute: FunctionImplementation["execute"]) {
+    super(api.name, api.jsonSchema, () => api.schema);
     handlers.set(this, execute);
   }
-
   get execute(): FunctionImplementation["execute"] {
     return handlers.get(this)!;
   }
 }
 
 export function createFunctionImplementation<
-  S extends StandardJSONSchema<any, Record<string, any>>,
+  S extends StandardJSONSchemaV1<any, Record<string, any>>,
   TReturn extends string = string,
 >(
   definition: StandardFunctionDefinition<S, TReturn>,
   execute: (
-    args: ResolveSolidFunctionArgs<StandardSchemaV1.InferOutput<S>>,
+    args: ResolveSolidFunctionArgs<StandardJSONSchemaV1.InferOutput<S>>,
     context: DataContext,
     abortSignal?: AbortSignal,
   ) => InferA2uiReturnType<TReturn> | A2uiCoreSignal<InferA2uiReturnType<TReturn>>,
@@ -258,29 +230,32 @@ export function createFunctionImplementation(
 ): FunctionImplementation {
   if (definitionOrApi instanceof JsonFunctionApi)
     return new JsonSolidFunction(definitionOrApi, execute);
-  const definition = definitionOrApi as StandardFunctionDefinition<Schema>;
-  const { name, schema, ...options } = definition;
+  const { name, schema, ...options } = definitionOrApi as StandardFunctionDefinition<Schema>;
   if (isCoreSchema(schema)) return implementCoreFunction(definitionOrApi as FunctionApi, execute);
-  const parameters = jsonSchema(schema);
+
+  const params = portableAuthoredSchema(schema, name);
+  const { additionalProperties: _, ...restParams } = params;
+  const args: JsonSchema = {
+    ...restParams,
+    type: "object",
+    unevaluatedProperties: openClosure(params, name) ?? false,
+  };
+  const hasReqArgs = Array.isArray(args.required) && args.required.length > 0;
+  const document: JsonSchema = {
+    type: "object",
+    ...(options.description ? { description: options.description } : {}),
+    returnType: options.returnType,
+    ...(options.allowedCallers ? { allowedCallers: options.allowedCallers } : {}),
+    ...(options.requiresUserActivation !== undefined
+      ? { requiresUserActivation: options.requiresUserActivation }
+      : {}),
+    properties: { "@call": { const: name }, args },
+    required: hasReqArgs ? ["@call", "args"] : ["@call"],
+  };
   const api = Catalog.fromJson({
     catalogId: "urn:a2ui-solid:schema",
     protocolVersion: "1.0",
-    $defs: parameters.$defs,
-    functions: [{ name, ...options, parameters }],
-  }).functions.get(name)!;
-  const defaults = record(parameters.properties)
-    ? Object.fromEntries(
-        Object.entries(parameters.properties).flatMap(([key, property]) =>
-          record(property) && Object.hasOwn(property, "default") ? [[key, property.default]] : [],
-        ),
-      )
-    : {};
-  return new JsonSolidFunction(
-    api as JsonFunctionApi,
-    (args, context, abortSignal) => {
-      const resolved = { ...defaults, ...args };
-      return execute(resolved, context, abortSignal);
-    },
-    () => withStandardValidation(api.schema, schema, parameters),
-  );
+    functions: { [name]: document },
+  }).functions.get(name) as JsonFunctionApi;
+  return new JsonSolidFunction(api, execute);
 }

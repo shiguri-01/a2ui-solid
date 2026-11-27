@@ -1,9 +1,8 @@
 import { NodeResolver, peekValue } from "@a2ui/web_core";
 import type { JSX } from "@solidjs/web";
-import { createComponent, createMemo, createStore, onCleanup, Show, useContext } from "solid-js";
+import { createComponent, createMemo, createStore, onCleanup, Show } from "solid-js";
 
 import type {
-  A2uiNodeContextValue,
   A2uiNodeProps,
   A2uiSurfaceProps,
   ComponentNode,
@@ -13,7 +12,7 @@ import type {
 } from "../types";
 import { useAccessibility } from "./accessibility";
 import { NodeContext, SurfaceContext } from "./context";
-import { flexAlignment, renderable, resolvedProps, staticDefaults } from "./props";
+import { getHostStyle, renderable, resolvedProps, staticDefaults } from "./props";
 import { fromA2uiSignal, subscribe } from "./signals";
 
 export function A2uiSurface(props: A2uiSurfaceProps): JSX.Element {
@@ -42,19 +41,14 @@ function renderSurface(surface: SurfaceModel, props: A2uiSurfaceProps) {
 }
 
 export function A2uiNode(props: A2uiNodeProps): JSX.Element {
-  const parent = useContext(NodeContext);
   return (
     <Show when={renderable(props.node) && props.node} keyed>
-      {(node) => renderNode(node, node.impl, parent)}
+      {(node) => renderNode(node, node.impl)}
     </Show>
   );
 }
 
-function renderNode(
-  node: ComponentNode,
-  impl: SolidComponentImplementation<any>,
-  parent: A2uiNodeContextValue | null,
-) {
+function renderNode(node: ComponentNode, impl: SolidComponentImplementation<any>) {
   // Box snapshots so store reads track field replacement without proxying the
   // core's nodes, signals, and binding instances.
   let previous = peekValue(node.props);
@@ -75,15 +69,10 @@ function renderNode(
     }),
   );
   const props = resolvedProps(raw, staticDefaults(impl), true);
-  const layout = node.type === "Row" || node.type === "Column";
-  const weighted = createMemo(() => {
-    const type = parent?.node().type;
-    return type === "Row" || type === "Column";
-  });
   const accessibility = createMemo(
     () => props["@accessibility"] as ResolvedAccessibility | undefined,
   );
-  const { hostRef, accessibilityTargetRef, validationErrorsRef } = useAccessibility(
+  const { target, accessibilityTargetRef, validationErrorsRef } = useAccessibility(
     node,
     accessibility,
     () => props.isValid === false,
@@ -96,15 +85,26 @@ function renderNode(
   };
   return (
     <div
-      ref={hostRef}
       data-a2ui-id={node.componentId}
       data-a2ui-component={node.type}
+      role={
+        !target() && (accessibility()?.label || accessibility()?.description) ? "group" : undefined
+      }
+      aria-label={target() ? undefined : accessibility()?.label}
+      aria-description={target() ? undefined : accessibility()?.description}
+      aria-live={accessibility()?.live}
+      inert={Boolean(accessibility()?.hidden)}
+      aria-hidden={
+        accessibility()?.hidden === undefined
+          ? undefined
+          : (String(Boolean(accessibility()?.hidden)) as "true" | "false")
+      }
       style={{
-        flex: weighted() && typeof props.weight === "number" ? String(props.weight) : undefined,
-        display: layout ? "flex" : undefined,
-        "flex-direction": layout ? (node.type === "Row" ? "row" : "column") : undefined,
-        "justify-content": layout ? flexAlignment(props.justify) : undefined,
-        "align-items": layout ? flexAlignment(props.align) : undefined,
+        flex:
+          typeof props.weight === "number" && Number.isFinite(props.weight)
+            ? String(props.weight)
+            : undefined,
+        ...getHostStyle(impl, props),
       }}
     >
       <NodeContext value={context}>{createComponent(impl.render, props)}</NodeContext>

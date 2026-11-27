@@ -7,7 +7,7 @@ import {
   PayloadValidator,
   STRICT_VALIDATION,
 } from "@a2ui/web_core";
-import type { StandardSchemaV1 } from "@standard-schema/spec";
+import type { StandardJSONSchemaV1, StandardSchemaV1 } from "@standard-schema/spec";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import { For, Show } from "solid-js";
 import * as v from "valibot";
@@ -23,6 +23,14 @@ import {
   type SolidComponentImplementation,
 } from "../../src";
 import { fireClick, fireInput, mountA2uiSurface } from "../helpers";
+
+function conversionOnly<T>(
+  convert: StandardJSONSchemaV1.Converter["output"],
+): StandardJSONSchemaV1<T> {
+  return {
+    "~standard": { version: 1, vendor: "test", jsonSchema: { input: convert, output: convert } },
+  };
+}
 
 describe("Standard JSON Schema component and function registration", () => {
   describe("compile-time type inference", () => {
@@ -95,7 +103,7 @@ describe("Standard JSON Schema component and function registration", () => {
     });
   });
 
-  describe("Condition 1: Standard JSON Schema requirement (~standard.validate + ~standard.jsonSchema)", () => {
+  describe("Condition 1: StandardJSONSchemaV1 requirement (~standard.jsonSchema)", () => {
     it("throws a clear error at runtime when given a validate-only Standard Schema without jsonSchema", () => {
       const validateOnlySchema = v.strictObject({
         title: v.string(),
@@ -110,6 +118,62 @@ describe("Standard JSON Schema component and function registration", () => {
           () => <div />,
         ),
       ).toThrow(/jsonSchema|Standard JSON Schema/i);
+    });
+
+    it("round-trips conversion-only schemas without rebinding their local definitions", () => {
+      const schema = conversionOnly<{ definitions: string; labels?: string[] }>(({ target }) => {
+        expect(target).toBe("draft-2020-12");
+        return {
+          type: "object",
+          $defs: { Field: { type: "string", minLength: 1, title: "Definition text" } },
+          definitions: { Labels: { type: "array", items: { type: "string" }, uniqueItems: true } },
+          properties: {
+            definitions: { $ref: "#/$defs/Field" },
+            labels: { $ref: "#/definitions/Labels" },
+          },
+          required: ["definitions"],
+        };
+      });
+      const Glossary = createComponentImplementation({ name: "Glossary", schema }, (props) => (
+        <p>{props.definitions}</p>
+      ));
+      const getDefinitions = createFunctionImplementation(
+        { name: "getDefinitions", returnType: "string", schema },
+        (args) => args.definitions,
+      );
+
+      const catalog = new Catalog(
+        "https://example.com/catalogs/glossary/v1.json",
+        "1.0",
+        [Glossary],
+        [getDefinitions],
+        { defs: { Field: { type: "number" } } },
+      );
+      const reloaded = Catalog.fromJson(catalog.toJson());
+      const entries = [
+        Glossary,
+        getDefinitions,
+        reloaded.components.get("Glossary")!,
+        reloaded.functions.get("getDefinitions")!,
+      ];
+      const valid = { definitions: "A list of terms", labels: ["a", "b"] };
+      for (const { schema } of entries) {
+        expect(schema.safeParse(valid).success).toBe(true);
+        expect(schema.safeParse({ ...valid, definitions: 42 }).success).toBe(false);
+        expect(schema.safeParse({ ...valid, definitions: "" }).success).toBe(false);
+        expect(schema.safeParse({ ...valid, labels: ["a", "a"] }).success).toBe(false);
+      }
+    });
+
+    it("rejects standalone local references that cannot be inlined safely", () => {
+      const properties = { root: { $ref: "#/$defs/Tree" } };
+      const tree = { type: "object", properties };
+      for (const schemaDoc of [tree, { ...tree, $defs: { Tree: tree } }]) {
+        const schema = conversionOnly<Record<string, unknown>>(() => schemaDoc);
+        expect(() =>
+          createComponentImplementation({ name: "Tree", schema }, () => <div />),
+        ).toThrow(/Tree.*direct property \$refs.*Inline/);
+      }
     });
 
     it("accepts a Valibot schema wrapped with toStandardJsonSchema and renders on a v1.0 surface", () => {
@@ -271,7 +335,7 @@ describe("Standard JSON Schema component and function registration", () => {
       ).toThrow(A2uiValidationError);
     });
 
-    it("permits extra properties only when schema explicitly opens additionalProperties", () => {
+    it("allows unconstrained extra properties but rejects unsupported constraints on extra properties", () => {
       const OpenBag = createComponentImplementation(
         {
           name: "OpenBag",
@@ -302,6 +366,24 @@ describe("Standard JSON Schema component and function registration", () => {
       expect(compDoc.unevaluatedProperties === true || compDoc.additionalProperties === true).toBe(
         true,
       );
+
+      for (const keyword of ["additionalProperties", "unevaluatedProperties"]) {
+        const schema = conversionOnly<{ title: string }>(() => ({
+          type: "object",
+          properties: { title: { type: "string" } },
+          required: ["title"],
+          [keyword]: { type: "number" },
+        }));
+        expect(() =>
+          createComponentImplementation({ name: "NumericBag", schema }, () => <div />),
+        ).toThrow(new RegExp(`NumericBag.*${keyword}`));
+        expect(() =>
+          createFunctionImplementation(
+            { name: "numericBag", returnType: "string", schema },
+            (args) => args.title,
+          ),
+        ).toThrow(new RegExp(`numericBag.*${keyword}`));
+      }
     });
 
     it("enforces Valibot value constraints (minLength, minValue, picklist) during message processing", () => {
