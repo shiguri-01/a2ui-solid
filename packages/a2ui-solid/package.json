@@ -23,16 +23,19 @@
     "test": "vp test run",
     "test:watch": "vp test"
   },
+  "dependencies": {
+    "@standard-schema/spec": "catalog:"
+  },
   "devDependencies": {
     "@a2ui/web_core": "catalog:",
     "@solidjs/web": "catalog:",
+    "@valibot/to-json-schema": "catalog:",
     "solid-js": "catalog:",
-    "zod": "catalog:"
+    "valibot": "catalog:"
   },
   "peerDependencies": {
     "@a2ui/web_core": "catalog:",
     "@solidjs/web": "catalog:",
-    "solid-js": "catalog:",
-    "zod": "catalog:"
+    "solid-js": "catalog:"
   }
 }
