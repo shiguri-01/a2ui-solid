@@ -45,8 +45,16 @@ export const A2uiDateTimeInput: SolidComponentImplementation<
       props.setValue(value);
       return;
     }
+    const modelValue = props.value ?? "";
+    const modelDate = datePart(modelValue);
+    if (type === "date" && value && modelDate && timePart(modelValue)) {
+      const modelTimeSuffix = modelValue.slice(modelDate.length);
+      props.setValue(value + modelTimeSuffix);
+      return;
+    }
+
     if (type === "time") setTimeDraft((draft) => ({ ...draft, enteredTime: value }));
-    const date = type === "date" ? value : datePart(props.value);
+    const date = type === "date" ? value : modelDate;
     const time = type === "time" ? value : currentTime();
     if (type === "time" && !date) return;
     props.setValue(date && time ? `${date}T${time}:00` : date);
