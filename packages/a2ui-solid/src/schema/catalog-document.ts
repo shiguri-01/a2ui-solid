@@ -1,0 +1,85 @@
+import type { StandardJSONSchemaV1 } from "@standard-schema/spec";
+
+import type { StandardComponentDefinition, StandardFunctionDefinition } from "../types";
+import { allowsAdditionalProperties, readSchemaForCatalog } from "./portable";
+import { commonRef, type JsonSchema, record } from "./standard";
+
+type Schema = StandardJSONSchemaV1<any, any>;
+
+type ObjectSchemaDocument = JsonSchema & {
+  type: "object";
+  properties: Record<string, unknown>;
+  required: string[];
+};
+
+const reservedComponentFields = new Set([
+  "id",
+  "component",
+  "@accessibility",
+  "@metadata",
+  "@catalogId",
+  "@checks",
+]);
+
+export function componentDocument(
+  definition: StandardComponentDefinition<Schema>,
+): ObjectSchemaDocument {
+  const { name, schema, checkable, allowedParents, allowedChildren, metadata } = definition;
+  const authored = readSchemaForCatalog(schema, name);
+
+  const declaredProperties = record(authored.properties) ? authored.properties : {};
+  const properties = Object.fromEntries(
+    Object.entries(declaredProperties).filter(([key]) => !reservedComponentFields.has(key)),
+  );
+  const required = Array.isArray(authored.required)
+    ? authored.required.filter(
+        (key) => typeof key === "string" && !reservedComponentFields.has(key),
+      )
+    : [];
+
+  const allOf: unknown[] = [];
+  if (typeof authored.$ref === "string") allOf.push({ $ref: authored.$ref });
+  if (Array.isArray(authored.allOf)) allOf.push(...authored.allOf);
+  if (checkable || Object.hasOwn(declaredProperties, "@checks")) {
+    allOf.push(commonRef("Checkable"));
+  }
+
+  return {
+    type: "object",
+    properties: { component: { const: name }, ...properties },
+    required: ["component", ...required],
+    // Omit this keyword to let web_core apply its component default.
+    ...(allowsAdditionalProperties(authored, name) ? { unevaluatedProperties: true } : {}),
+    ...(allOf.length ? { allOf } : {}),
+    ...(typeof authored.description === "string" ? { description: authored.description } : {}),
+    ...(allowedParents?.length ? { allowedParents: [...allowedParents] } : {}),
+    ...(allowedChildren?.length ? { allowedChildren: [...allowedChildren] } : {}),
+    ...(metadata !== undefined ? { metadata } : {}),
+  };
+}
+
+export function functionDocument(
+  definition: StandardFunctionDefinition<Schema>,
+): ObjectSchemaDocument {
+  const { name, schema, description, returnType, allowedCallers, requiresUserActivation } =
+    definition;
+  const authored = readSchemaForCatalog(schema, name);
+
+  const { additionalProperties: _, ...argumentSchema } = authored;
+  const args = {
+    ...argumentSchema,
+    type: "object",
+    unevaluatedProperties: allowsAdditionalProperties(authored, name),
+  };
+  const requiresArgs = Array.isArray(authored.required) && authored.required.length > 0;
+
+  return {
+    type: "object",
+    ...(description ? { description } : {}),
+    returnType,
+    ...(allowedCallers ? { allowedCallers } : {}),
+    ...(requiresUserActivation !== undefined ? { requiresUserActivation } : {}),
+    properties: { "@call": { const: name }, args },
+    required: requiresArgs ? ["@call", "args"] : ["@call"],
+  };
+}

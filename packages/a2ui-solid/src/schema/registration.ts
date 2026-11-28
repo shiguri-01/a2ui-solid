@@ -20,35 +20,25 @@ import type {
   StandardComponentDefinition,
   StandardFunctionDefinition,
 } from "../types";
-import { extraPropertiesFlag, portableAuthoredSchema } from "./portable";
-import { commonRef, type JsonSchema, record } from "./standard";
+import { componentDocument, functionDocument } from "./catalog-document";
+import { record } from "./standard";
 
 type Schema = StandardJSONSchemaV1<any, any>;
-type ZodSchema = ComponentApi["schema"];
 
-const envelopeKeys = new Set([
-  "id",
-  "component",
-  "@accessibility",
-  "@metadata",
-  "@catalogId",
-  "@checks",
-]);
+const singleEntryCatalogHeader = { catalogId: "urn:a2ui-solid:schema", protocolVersion: "1.0" };
 
-function isCoreSchema(schema: unknown): schema is ZodSchema {
+function hasZodSchema<T extends { readonly schema: unknown }>(
+  definition: T,
+): definition is Extract<T, { readonly schema: ComponentApi["schema"] }> {
+  const { schema } = definition;
   return record(schema) && typeof schema.safeParse === "function" && record(schema._def);
 }
 
 const renderers = new WeakMap<JsonComponentApi, Component<any>>();
 
 class JsonSolidComponent extends JsonComponentApi implements SolidComponentImplementation<any> {
-  constructor(
-    name: string,
-    definition: JsonSchema,
-    derive: () => ZodSchema,
-    render: Component<any>,
-  ) {
-    super(name, definition, derive);
+  constructor(api: JsonComponentApi, render: Component<any>) {
+    super(api.name, api.jsonSchema, () => api.schema);
     renderers.set(this, render);
   }
   get render(): Component<any> {
@@ -70,60 +60,23 @@ export function createComponentImplementation<
   P extends object = ResolveSolidProps<Record<string, unknown>>,
 >(api: ComponentApi, render: Component<P>): SolidComponentImplementation<P>;
 export function createComponentImplementation(
-  definitionOrApi: unknown,
+  definitionOrApi: ComponentApi | StandardComponentDefinition<Schema>,
   render: Component<any>,
 ): SolidComponentImplementation<any> {
-  const definition = definitionOrApi as StandardComponentDefinition<Schema>;
-  const { name, schema } = definition;
   if (definitionOrApi instanceof JsonComponentApi) {
-    return new JsonSolidComponent(
-      name,
-      definitionOrApi.jsonSchema,
-      () => definitionOrApi.schema,
-      render,
-    );
-  }
-  if (isCoreSchema(schema))
-    return { ...definition, schema, render } as SolidComponentImplementation<any>;
-
-  const compiled = Catalog.fromJson({
-    catalogId: "urn:a2ui-solid:schema",
-    protocolVersion: "1.0",
-    components: { [name]: componentDocument(definition) },
-  }).components.get(name) as JsonComponentApi;
-  return new JsonSolidComponent(name, compiled.jsonSchema, () => compiled.schema, render);
-}
-
-function componentDocument(definition: StandardComponentDefinition<Schema>): JsonSchema {
-  const { name, schema, allowedParents, allowedChildren, metadata } = definition;
-  const authored = portableAuthoredSchema(schema, name);
-  const properties = record(authored.properties) ? authored.properties : {};
-  const ownProperties = Object.fromEntries(
-    Object.entries(properties).filter(([key]) => !envelopeKeys.has(key)),
-  );
-  const ownRequired = Array.isArray(authored.required)
-    ? authored.required.filter((key) => typeof key === "string" && !envelopeKeys.has(key))
-    : [];
-
-  const allOf: unknown[] = [];
-  if (typeof authored.$ref === "string") allOf.push({ $ref: authored.$ref });
-  if (Array.isArray(authored.allOf)) allOf.push(...authored.allOf);
-  if (definition.checkable || Object.hasOwn(properties, "@checks")) {
-    allOf.push(commonRef("Checkable"));
+    return new JsonSolidComponent(definitionOrApi, render);
   }
 
-  const document: JsonSchema = {
-    type: "object",
-    properties: { component: { const: name }, ...ownProperties },
-    required: ["component", ...ownRequired],
-  };
-  if (extraPropertiesFlag(authored, name)) document.unevaluatedProperties = true;
-  if (allOf.length > 0) document.allOf = allOf;
-  if (typeof authored.description === "string") document.description = authored.description;
-  if (allowedParents?.length) document.allowedParents = [...allowedParents];
-  if (allowedChildren?.length) document.allowedChildren = [...allowedChildren];
-  if (metadata !== undefined) document.metadata = metadata;
-  return document;
+  if (hasZodSchema(definitionOrApi)) {
+    return { ...definitionOrApi, schema: definitionOrApi.schema, render };
+  }
+
+  const { name } = definitionOrApi;
+  const catalog = Catalog.fromJson({
+    ...singleEntryCatalogHeader,
+    components: { [name]: componentDocument(definitionOrApi) },
+  });
+  return new JsonSolidComponent(catalog.components.get(name) as JsonComponentApi, render);
 }
 
 export function isSolidComponentImplementation(
@@ -171,37 +124,17 @@ export function createFunctionImplementation<Api extends FunctionApi>(
     | A2uiCoreSignal<InferA2uiReturnType<Api["returnType"]>>,
 ): FunctionImplementation;
 export function createFunctionImplementation(
-  definitionOrApi: unknown,
+  definitionOrApi: FunctionApi | StandardFunctionDefinition<Schema>,
   execute: FunctionImplementation["execute"],
 ): FunctionImplementation {
   if (definitionOrApi instanceof JsonFunctionApi)
     return new JsonSolidFunction(definitionOrApi, execute);
-  const { name, schema, ...options } = definitionOrApi as StandardFunctionDefinition<Schema>;
-  if (isCoreSchema(schema)) return implementCoreFunction(definitionOrApi as FunctionApi, execute);
+  if (hasZodSchema(definitionOrApi)) return implementCoreFunction(definitionOrApi, execute);
 
-  const params = portableAuthoredSchema(schema, name);
-  const { additionalProperties: _, ...restParams } = params;
-  const args: JsonSchema = {
-    ...restParams,
-    type: "object",
-    unevaluatedProperties: extraPropertiesFlag(params, name) ?? false,
-  };
-  const hasReqArgs = Array.isArray(args.required) && args.required.length > 0;
-  const document: JsonSchema = {
-    type: "object",
-    ...(options.description ? { description: options.description } : {}),
-    returnType: options.returnType,
-    ...(options.allowedCallers ? { allowedCallers: options.allowedCallers } : {}),
-    ...(options.requiresUserActivation !== undefined
-      ? { requiresUserActivation: options.requiresUserActivation }
-      : {}),
-    properties: { "@call": { const: name }, args },
-    required: hasReqArgs ? ["@call", "args"] : ["@call"],
-  };
-  const api = Catalog.fromJson({
-    catalogId: "urn:a2ui-solid:schema",
-    protocolVersion: "1.0",
-    functions: { [name]: document },
-  }).functions.get(name) as JsonFunctionApi;
-  return new JsonSolidFunction(api, execute);
+  const { name } = definitionOrApi;
+  const catalog = Catalog.fromJson({
+    ...singleEntryCatalogHeader,
+    functions: { [name]: functionDocument(definitionOrApi) },
+  });
+  return new JsonSolidFunction(catalog.functions.get(name) as JsonFunctionApi, execute);
 }
