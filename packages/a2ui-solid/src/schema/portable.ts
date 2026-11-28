@@ -5,7 +5,7 @@ import { type JsonSchema, jsonSchema, record } from "./standard";
 const directDefinitionRef = /^#\/(\$defs|definitions)\/((?:[^/~%]|~[01])+)$/;
 const referenceScopeKeywords = ["$id", "$anchor", "$dynamicAnchor", "$dynamicRef", "$recursiveRef"];
 
-function inlineAuthoredPropertyRef(property: unknown, definitions: JsonSchema): unknown {
+function inlinePropertyDefinition(property: unknown, definitions: JsonSchema): unknown {
   if (!record(property) || Object.keys(property).length !== 1) return property;
   if (typeof property.$ref !== "string") return property;
 
@@ -20,7 +20,7 @@ function inlineAuthoredPropertyRef(property: unknown, definitions: JsonSchema): 
   return record(target) ? target : property;
 }
 
-function assertStandalone(schema: unknown, name: string): void {
+function assertNoLocalReferences(schema: unknown, name: string): void {
   if (!record(schema)) return;
   const ref = schema.$ref;
   if (
@@ -42,7 +42,7 @@ function assertStandalone(schema: unknown, name: string): void {
   ]) {
     const schemas = schema[keyword];
     if (record(schemas)) {
-      for (const child of Object.values(schemas)) assertStandalone(child, name);
+      for (const child of Object.values(schemas)) assertNoLocalReferences(child, name);
     }
   }
   for (const keyword of [
@@ -65,30 +65,31 @@ function assertStandalone(schema: unknown, name: string): void {
   ]) {
     const child = schema[keyword];
     if (Array.isArray(child)) {
-      for (const item of child) assertStandalone(item, name);
+      for (const item of child) assertNoLocalReferences(item, name);
     } else {
-      assertStandalone(child, name);
+      assertNoLocalReferences(child, name);
     }
   }
 }
 
-export function portableAuthoredSchema(schema: StandardJSONSchemaV1, name: string): JsonSchema {
+export function readSchemaForCatalog(schema: StandardJSONSchemaV1, name: string): JsonSchema {
+  // A local reference would point at the new catalog root after moving the property.
   const { $schema: _, $defs, definitions, ...authored } = jsonSchema(schema);
   if (($defs !== undefined || definitions !== undefined) && record(authored.properties)) {
     const tables = { $defs, definitions };
     authored.properties = Object.fromEntries(
       Object.entries(authored.properties).map(([key, property]) => [
         key,
-        inlineAuthoredPropertyRef(property, tables),
+        inlinePropertyDefinition(property, tables),
       ]),
     );
   }
 
-  assertStandalone(authored, name);
+  assertNoLocalReferences(authored, name);
   return authored;
 }
 
-export function extraPropertiesFlag(schema: JsonSchema, name: string): true | undefined {
+export function allowsAdditionalProperties(schema: JsonSchema, name: string): boolean {
   let open: boolean | undefined;
   for (const keyword of ["additionalProperties", "unevaluatedProperties"] as const) {
     const extra = schema[keyword];
@@ -106,5 +107,5 @@ export function extraPropertiesFlag(schema: JsonSchema, name: string): true | un
     }
     open = allowsExtra;
   }
-  return open || undefined;
+  return open ?? false;
 }
