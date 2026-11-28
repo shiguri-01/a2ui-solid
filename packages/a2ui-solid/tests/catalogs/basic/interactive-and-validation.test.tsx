@@ -462,6 +462,38 @@ describe("A2UI v1.0 Basic Catalog — interactive and Checkable form components"
   });
 
   describe("DateTimeInput", () => {
+    it("preserves the time and UTC offset when changing only the date", () => {
+      const { byA2uiId, processor } = mountA2uiSurface({
+        processorOptions: { validationConfig: STRICT_VALIDATION },
+        messages: [
+          {
+            version: "1.0",
+            createSurface: {
+              surfaceId: "main",
+              catalogId: BASIC_CATALOG_ID,
+              dataModel: { meeting: "2026-11-27T08:15:42.125+09:00" },
+              components: [
+                {
+                  id: "root",
+                  component: "DateTimeInput",
+                  enableDate: true,
+                  enableTime: true,
+                  value: { "@path": "/meeting" },
+                },
+              ],
+            },
+          },
+        ],
+      });
+      const dateInput = byA2uiId("root")!.querySelector<HTMLInputElement>("input[type='date']")!;
+
+      fireChange(dateInput, "2026-11-28");
+
+      expect(processor.getSurface("main")?.dataModel.get("/meeting")).toBe(
+        "2026-11-28T08:15:42.125+09:00",
+      );
+    });
+
     it("formats model values and synchronizes edits in date-only, time-only, and combined modes", () => {
       const { byA2uiId, processor, send } = mountA2uiSurface({
         processorOptions: { validationConfig: STRICT_VALIDATION },
