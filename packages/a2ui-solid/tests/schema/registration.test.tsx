@@ -101,6 +101,75 @@ describe("Standard JSON Schema component and function registration", () => {
     });
   });
 
+  describe("A2UI v1.0 component schema structure", () => {
+    it.each([
+      ["anyOf", [{ required: ["title"] }, { required: ["body"] }]],
+      ["oneOf", [{ required: ["title"] }, { required: ["body"] }]],
+      ["patternProperties", { "^tag_": { type: "string" } }],
+    ])("rejects a top-level %s in a Standard JSON Schema definition", (keyword, constraint) => {
+      const schema = conversionOnly<Record<string, unknown>>(() => ({
+        type: "object",
+        properties: { title: { type: "string" }, body: { type: "string" } },
+        [keyword]: constraint,
+      }));
+
+      expect(() =>
+        createComponentImplementation({ name: "Notice", schema }, () => <div />),
+      ).toThrow(keyword);
+    });
+
+    it.each([
+      ["anyOf", [{ required: ["title"] }, { required: ["body"] }]],
+      ["oneOf", [{ required: ["title"] }, { required: ["body"] }]],
+      ["patternProperties", { "^tag_": { type: "string" } }],
+    ])("rejects a top-level %s in a catalog component definition", (keyword, constraint) => {
+      const catalog = Catalog.fromJson({
+        catalogId: "https://example.com/catalogs/notices.json",
+        protocolVersion: "1.0",
+        components: {
+          Notice: {
+            type: "object",
+            properties: {
+              component: { const: "Notice" },
+              title: { type: "string" },
+              body: { type: "string" },
+            },
+            required: ["component"],
+            [keyword]: constraint,
+          },
+        },
+      });
+
+      expect(() =>
+        createComponentImplementation(catalog.components.get("Notice")!, () => <div />),
+      ).toThrow(keyword);
+    });
+
+    it("allows unions and pattern properties inside component property schemas", () => {
+      const schema = conversionOnly<Record<string, unknown>>(() => ({
+        type: "object",
+        properties: {
+          title: { anyOf: [{ type: "string" }, { type: "number" }] },
+          body: { oneOf: [{ type: "string" }, { type: "boolean" }] },
+          tags: {
+            type: "object",
+            patternProperties: { "^tag_": { type: "string" } },
+            additionalProperties: false,
+          },
+        },
+        required: ["title", "body", "tags"],
+      }));
+      const Notice = createComponentImplementation({ name: "Notice", schema }, () => <div />);
+      const valid = { title: 42, body: false, tags: { tag_label: "General" } };
+
+      expect(Notice.schema.safeParse(valid).success).toBe(true);
+      expect(Notice.schema.safeParse({ ...valid, title: true }).success).toBe(false);
+      expect(Notice.schema.safeParse({ ...valid, body: 42 }).success).toBe(false);
+      expect(Notice.schema.safeParse({ ...valid, tags: { tag_label: 42 } }).success).toBe(false);
+      expect(Notice.schema.safeParse({ ...valid, tags: { label: "General" } }).success).toBe(false);
+    });
+  });
+
   describe("Condition 1: StandardJSONSchemaV1 requirement (~standard.jsonSchema)", () => {
     it("throws a clear error at runtime when given a validate-only Standard Schema without jsonSchema", () => {
       const validateOnlySchema = v.strictObject({
