@@ -20,7 +20,11 @@ import type {
   StandardComponentDefinition,
   StandardFunctionDefinition,
 } from "../types";
-import { componentDocument, functionDocument } from "./catalog-document";
+import {
+  assertSupportedComponentKeywords,
+  componentDocument,
+  functionDocument,
+} from "./catalog-document";
 import { record } from "./standard";
 
 type Schema = StandardJSONSchemaV1<any, any>;
@@ -64,6 +68,7 @@ export function createComponentImplementation(
   render: Component<any>,
 ): SolidComponentImplementation<any> {
   if (definitionOrApi instanceof JsonComponentApi) {
+    assertSupportedComponentKeywords(definitionOrApi.name, definitionOrApi.jsonSchema);
     return new JsonSolidComponent(definitionOrApi, render);
   }
 

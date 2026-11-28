@@ -21,11 +21,27 @@ const reservedComponentFields = new Set([
   "@checks",
 ]);
 
+export function assertSupportedComponentKeywords(name: string, schema: JsonSchema): void {
+  for (const keyword of ["anyOf", "oneOf"]) {
+    if (Object.hasOwn(schema, keyword)) {
+      throw new TypeError(
+        `A2UI v1.0 does not allow ${keyword} at the root of component '${name}'. Put the union in a property schema.`,
+      );
+    }
+  }
+  if (Object.hasOwn(schema, "patternProperties")) {
+    throw new TypeError(
+      `web_core does not enforce patternProperties at the root of component '${name}'. Use a named object property with its own patternProperties.`,
+    );
+  }
+}
+
 export function componentDocument(
   definition: StandardComponentDefinition<Schema>,
 ): ObjectSchemaDocument {
   const { name, schema, checkable, allowedParents, allowedChildren, metadata } = definition;
   const authored = readSchemaForCatalog(schema, name);
+  assertSupportedComponentKeywords(name, authored);
 
   const declaredProperties = record(authored.properties) ? authored.properties : {};
   const properties = Object.fromEntries(
