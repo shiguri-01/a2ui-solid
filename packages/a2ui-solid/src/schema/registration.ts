@@ -9,7 +9,6 @@ import {
 } from "@a2ui/web_core";
 import type { StandardJSONSchemaV1 } from "@standard-schema/spec";
 import type { Component } from "solid-js";
-import { ZodType } from "zod";
 
 import type {
   A2uiCoreSignal,
@@ -27,6 +26,7 @@ import {
   componentDocument,
   functionDocument,
 } from "./catalog-document";
+import { isCoreZodSchema } from "./core-zod";
 import { record } from "./standard";
 
 type ObjectOutputSchema = StandardJSONSchemaV1<unknown, object>;
@@ -36,7 +36,7 @@ const singleEntryCatalogHeader = { catalogId: "urn:a2ui-solid:schema", protocolV
 function hasZodSchema<T extends { readonly schema: unknown }>(
   definition: T,
 ): definition is Extract<T, { readonly schema: ComponentApi["schema"] }> {
-  return definition.schema instanceof ZodType;
+  return isCoreZodSchema(definition.schema);
 }
 
 class JsonSolidComponent<P extends object>
@@ -96,7 +96,7 @@ export function isSolidComponentImplementation(value: unknown): value is SolidCa
     record(value) &&
     typeof value.name === "string" &&
     typeof value.render === "function" &&
-    value.schema instanceof ZodType
+    isCoreZodSchema(value.schema)
   );
 }
 

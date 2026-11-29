@@ -5,7 +5,7 @@ import { defineConfig } from "vite-plus";
 import { playwright } from "vite-plus/test/browser-playwright";
 
 const deps = {
-  neverBundle: [/^@a2ui\//, /^@solidjs\//, /^@standard-schema\//, "dompurify", "solid-js", "zod"],
+  neverBundle: [/^@a2ui\//, /^@solidjs\//, /^@standard-schema\//, "dompurify", "solid-js"],
 };
 const nodeTests = ["tests/renderer/ssr.test.tsx"];
 

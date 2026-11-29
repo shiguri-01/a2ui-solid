@@ -43,8 +43,7 @@
   },
   "dependencies": {
     "@standard-schema/spec": "catalog:",
-    "dompurify": "^3.5.0",
-    "zod": "^3.25.76"
+    "dompurify": "^3.5.0"
   },
   "devDependencies": {
     "@a2ui/web_core": "catalog:",

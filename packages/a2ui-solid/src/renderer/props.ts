@@ -7,9 +7,9 @@ import {
 } from "@a2ui/web_core";
 import type { JSX } from "@solidjs/web";
 import { createStore } from "solid-js";
-import { ZodDefault, ZodObject } from "zod";
 
 import { isSolidComponentImplementation, record } from "../schema";
+import { zodFieldDefaults } from "../schema/core-zod";
 import type { ComponentApi, ComponentNode, SolidCatalogComponent } from "../types";
 import { subscribe } from "./signals";
 
@@ -57,25 +57,6 @@ export function flexAlignment(value: unknown): string | undefined {
   return value === "start" || value === "end"
     ? `flex-${value}`
     : value.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`);
-}
-
-function zodFieldDefaults(schema: unknown): Record<string, unknown> {
-  if (!(schema instanceof ZodObject)) return {};
-  const shape: unknown = schema.shape;
-  if (!record(shape)) return {};
-  const defaults: Record<string, unknown> = {};
-  for (const [key, field] of Object.entries(shape)) {
-    let current = field;
-    while (record(current)) {
-      if (current instanceof ZodDefault) {
-        defaults[key] = current._def.defaultValue();
-        break;
-      }
-      const definition = current._def;
-      current = record(definition) ? definition.innerType : undefined;
-    }
-  }
-  return defaults;
 }
 
 function resolvedValue(value: unknown): unknown {
