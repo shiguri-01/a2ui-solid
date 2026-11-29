@@ -173,16 +173,14 @@ describe("Standard JSON Schema component and function registration", () => {
 
   describe("Condition 1: StandardJSONSchemaV1 requirement (~standard.jsonSchema)", () => {
     it("throws a clear error at runtime when given a validate-only Standard Schema without jsonSchema", () => {
-      const validateOnlySchema = v.strictObject({
+      const validateOnlySchema: StandardSchemaV1<{ title: string }> = v.strictObject({
         title: v.string(),
-      }) as unknown;
+      });
 
       expect(() =>
         createComponentImplementation(
-          {
-            name: "BrokenWidget",
-            schema: validateOnlySchema as never,
-          },
+          // @ts-expect-error Simulate a JS caller passing a validate-only schema without jsonSchema.
+          { name: "BrokenWidget", schema: validateOnlySchema },
           () => <div />,
         ),
       ).toThrow(/jsonSchema|Standard JSON Schema/i);
