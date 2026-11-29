@@ -269,7 +269,7 @@ export type ResolveSolidFunctionArgs<T> = Prettify<{
 
 /** Component definition using a Standard JSON Schema. */
 export interface StandardComponentDefinition<
-  S extends StandardJSONSchemaV1<any, any> = StandardJSONSchemaV1<
+  S extends StandardJSONSchemaV1 = StandardJSONSchemaV1<
     Record<string, unknown>,
     Record<string, unknown>
   >,
@@ -285,7 +285,7 @@ export interface StandardComponentDefinition<
 
 /** Function definition using a Standard JSON Schema. */
 export interface StandardFunctionDefinition<
-  S extends StandardJSONSchemaV1<any, any> = StandardJSONSchemaV1<
+  S extends StandardJSONSchemaV1 = StandardJSONSchemaV1<
     Record<string, unknown>,
     Record<string, unknown>
   >,
@@ -351,37 +351,39 @@ export interface A2uiObjectOptions {
   readonly allowAdditionalProperties?: boolean;
 }
 
-type OptionalInputKeysOfShape<Shape extends Record<string, StandardJSONSchemaV1<any, any>>> = {
+type OptionalInputKeysOfShape<Shape extends Record<string, StandardJSONSchemaV1>> = {
   [K in keyof Shape]: undefined extends StandardJSONSchemaV1.InferInput<Shape[K]> ? K : never;
 }[keyof Shape];
 
-type RequiredInputKeysOfShape<Shape extends Record<string, StandardJSONSchemaV1<any, any>>> =
-  Exclude<keyof Shape, OptionalInputKeysOfShape<Shape>>;
+type RequiredInputKeysOfShape<Shape extends Record<string, StandardJSONSchemaV1>> = Exclude<
+  keyof Shape,
+  OptionalInputKeysOfShape<Shape>
+>;
 
-type OptionalOutputKeysOfShape<Shape extends Record<string, StandardJSONSchemaV1<any, any>>> = {
+type OptionalOutputKeysOfShape<Shape extends Record<string, StandardJSONSchemaV1>> = {
   [K in keyof Shape]: undefined extends StandardJSONSchemaV1.InferOutput<Shape[K]> ? K : never;
 }[keyof Shape];
 
-type RequiredOutputKeysOfShape<Shape extends Record<string, StandardJSONSchemaV1<any, any>>> =
-  Exclude<keyof Shape, OptionalOutputKeysOfShape<Shape>>;
+type RequiredOutputKeysOfShape<Shape extends Record<string, StandardJSONSchemaV1>> = Exclude<
+  keyof Shape,
+  OptionalOutputKeysOfShape<Shape>
+>;
 
-export type InferShapeInput<Shape extends Record<string, StandardJSONSchemaV1<any, any>>> =
-  Prettify<
-    {
-      [K in RequiredInputKeysOfShape<Shape>]: StandardJSONSchemaV1.InferInput<Shape[K]>;
-    } & {
-      [K in OptionalInputKeysOfShape<Shape>]?: StandardJSONSchemaV1.InferInput<Shape[K]>;
-    }
-  >;
+export type InferShapeInput<Shape extends Record<string, StandardJSONSchemaV1>> = Prettify<
+  {
+    [K in RequiredInputKeysOfShape<Shape>]: StandardJSONSchemaV1.InferInput<Shape[K]>;
+  } & {
+    [K in OptionalInputKeysOfShape<Shape>]?: StandardJSONSchemaV1.InferInput<Shape[K]>;
+  }
+>;
 
-export type InferShapeOutput<Shape extends Record<string, StandardJSONSchemaV1<any, any>>> =
-  Prettify<
-    {
-      [K in RequiredOutputKeysOfShape<Shape>]: StandardJSONSchemaV1.InferOutput<Shape[K]>;
-    } & {
-      [K in OptionalOutputKeysOfShape<Shape>]?: StandardJSONSchemaV1.InferOutput<Shape[K]>;
-    }
-  >;
+export type InferShapeOutput<Shape extends Record<string, StandardJSONSchemaV1>> = Prettify<
+  {
+    [K in RequiredOutputKeysOfShape<Shape>]: StandardJSONSchemaV1.InferOutput<Shape[K]>;
+  } & {
+    [K in OptionalOutputKeysOfShape<Shape>]?: StandardJSONSchemaV1.InferOutput<Shape[K]>;
+  }
+>;
 
 /** Schema-library-agnostic Standard JSON Schema builders for A2UI v1.0 wire types. */
 export interface A2uiSchemaHelpers {
@@ -405,20 +407,20 @@ export interface A2uiSchemaHelpers {
   action(options?: A2uiFieldOptions): StandardJSONSchemaV1<A2uiAction, A2uiAction>;
   checks(options?: A2uiFieldOptions): StandardJSONSchemaV1<A2uiCheckRule[], A2uiChecksRef>;
   weight(options?: A2uiFieldOptions): StandardJSONSchemaV1<number, number>;
-  optional<S extends StandardJSONSchemaV1<any, any>>(
+  optional<S extends StandardJSONSchemaV1>(
     schema: S,
   ): StandardJSONSchemaV1<
     StandardJSONSchemaV1.InferInput<S> | undefined,
     StandardJSONSchemaV1.InferOutput<S> | undefined
   >;
-  optional<S extends StandardJSONSchemaV1<any, any>>(
+  optional<S extends StandardJSONSchemaV1>(
     schema: S,
     defaultValue: NonNullable<StandardJSONSchemaV1.InferOutput<S>>,
   ): StandardJSONSchemaV1<
     StandardJSONSchemaV1.InferInput<S> | undefined,
     NonNullable<StandardJSONSchemaV1.InferOutput<S>>
   >;
-  object<Shape extends Record<string, StandardJSONSchemaV1<any, any>>>(
+  object<Shape extends Record<string, StandardJSONSchemaV1>>(
     shape: Shape,
     options?: A2uiObjectOptions,
   ): StandardJSONSchemaV1<InferShapeInput<Shape>, InferShapeOutput<Shape>>;

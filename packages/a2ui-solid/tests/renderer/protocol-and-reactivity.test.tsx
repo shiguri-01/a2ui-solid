@@ -7,7 +7,7 @@ import {
   ComponentModel,
   computed as coreComputed,
   getValue as getCoreValue,
-  type OutboundActionMessage,
+  type OutboundMessageListener,
   type ProcessableMessage,
   RELAXED_VALIDATION,
   setValue as setCoreValue,
@@ -17,7 +17,7 @@ import {
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import { createRoot, flush } from "solid-js";
 import * as v from "valibot";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { assert, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   a2ui,
@@ -402,7 +402,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
     });
 
     it("dispatches v1.0 outbound action envelope with userMessage, context, and sendDataModel reporting", () => {
-      const outboundMessages: unknown[] = [];
+      const outboundMessages: Parameters<OutboundMessageListener>[0][] = [];
 
       const { byA2uiId, processor } = mountA2uiSurface({
         processorOptions: {
@@ -460,7 +460,8 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
       fireClick(btn);
 
       expect(outboundMessages).toHaveLength(1);
-      const msg = outboundMessages[0] as OutboundActionMessage;
+      const msg = outboundMessages[0];
+      assert(msg && "action" in msg, "Expected an outbound action message");
       expect(msg.version).toBe("1.0");
       expect(msg.action.name).toBe("confirmOrder");
       expect(msg.action.surfaceId).toBe("main");
@@ -546,7 +547,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
     });
 
     it("resolves async AgentFunction calls when agentFunctionResponse arrives", async () => {
-      const outboundCalls: Array<Record<string, any>> = [];
+      const outboundCalls: Parameters<OutboundMessageListener>[0][] = [];
       const remoteLookup = new AgentFunction({
         name: "fetchGreeting",
         returnType: "string",
@@ -569,7 +570,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
         processorOptions: {
           version: "1.0",
           outboundListener: (msg) => {
-            outboundCalls.push(msg as Record<string, any>);
+            outboundCalls.push(msg);
           },
         },
         messages: [
@@ -595,7 +596,9 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
 
       await Promise.resolve();
       expect(outboundCalls).toHaveLength(1);
-      const callId = outboundCalls[0]?.callAgentFunction?.functionCallId as string;
+      const call = outboundCalls[0];
+      assert(call && "callAgentFunction" in call, "Expected an outbound agent function call");
+      const { functionCallId: callId } = call.callAgentFunction;
       expect(typeof callId).toBe("string");
 
       send([
@@ -624,8 +627,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
         (props) => {
           const ctx = useA2uiNode();
           const readTag = () => {
-            const rawTag = (ctx.metadata()?.extensions as Record<string, unknown> | undefined)
-              ?.vendor_tag;
+            const rawTag = ctx.metadata()?.extensions?.vendor_tag;
             return typeof rawTag === "string" ? rawTag : "";
           };
           return (

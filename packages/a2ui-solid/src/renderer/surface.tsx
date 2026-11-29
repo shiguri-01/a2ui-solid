@@ -78,7 +78,9 @@ function renderNode(node: ComponentNode, impl: SolidComponentImplementation<any>
       aria-hidden={
         accessibility()?.hidden === undefined
           ? undefined
-          : (String(Boolean(accessibility()?.hidden)) as "true" | "false")
+          : accessibility()?.hidden
+            ? "true"
+            : "false"
       }
       style={{
         flex:

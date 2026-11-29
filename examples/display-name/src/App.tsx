@@ -14,7 +14,11 @@ const messageTabs = [
 type MessageView = (typeof messageTabs)[number]["id"];
 type InitialMessageName = keyof typeof initialMessages;
 
-const initialMessageNames = Object.keys(initialMessages) as InitialMessageName[];
+const initialMessageNames = [
+  "createSurface",
+  "updateDataModel",
+  "updateComponents",
+] satisfies InitialMessageName[];
 
 export default function App() {
   const [view, setView] = createSignal<MessageView>("initial");

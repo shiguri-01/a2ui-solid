@@ -27,7 +27,7 @@ import {
 } from "./catalog-document";
 import { record } from "./standard";
 
-type Schema = StandardJSONSchemaV1<any, any>;
+type Schema = StandardJSONSchemaV1;
 
 const singleEntryCatalogHeader = { catalogId: "urn:a2ui-solid:schema", protocolVersion: "1.0" };
 
@@ -81,7 +81,11 @@ export function createComponentImplementation(
     ...singleEntryCatalogHeader,
     components: { [name]: componentDocument(definitionOrApi) },
   });
-  return new JsonSolidComponent(catalog.components.get(name) as JsonComponentApi, render);
+  const api = catalog.components.get(name);
+  if (!(api instanceof JsonComponentApi)) {
+    throw new TypeError(`Expected catalog component '${name}' to be a JsonComponentApi.`);
+  }
+  return new JsonSolidComponent(api, render);
 }
 
 export function isSolidComponentImplementation(
@@ -141,5 +145,9 @@ export function createFunctionImplementation(
     ...singleEntryCatalogHeader,
     functions: { [name]: functionDocument(definitionOrApi) },
   });
-  return new JsonSolidFunction(catalog.functions.get(name) as JsonFunctionApi, execute);
+  const api = catalog.functions.get(name);
+  if (!(api instanceof JsonFunctionApi)) {
+    throw new TypeError(`Expected catalog function '${name}' to be a JsonFunctionApi.`);
+  }
+  return new JsonSolidFunction(api, execute);
 }

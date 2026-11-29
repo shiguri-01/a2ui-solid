@@ -9,17 +9,19 @@ import type { JSX } from "@solidjs/web";
 import { createStore } from "solid-js";
 
 import { isSolidComponentImplementation, record } from "../schema";
-import type { ComponentNode, SolidComponentImplementation } from "../types";
+import type { ComponentApi, ComponentNode, SolidComponentImplementation } from "../types";
 import { subscribe } from "./signals";
 
 const hostStyles = new WeakMap<object, (values: Record<string, unknown>) => JSX.CSSProperties>();
-const defaultsCache = new WeakMap<object, Record<string, unknown>>();
-const unwrappedCache = new WeakMap<object, unknown>();
+type Cache<R> = WeakMap<object, { value: R }>;
+const defaultsCache: Cache<Record<string, unknown>> = new WeakMap();
+const unwrappedCache: Cache<unknown> = new WeakMap();
 
-function memoize<R>(cache: WeakMap<object, R>, key: object, compute: () => R): R {
-  if (cache.has(key)) return cache.get(key) as R;
+function memoize<R>(cache: Cache<R>, key: object, compute: () => R): R {
+  const cached = cache.get(key);
+  if (cached) return cached.value;
   const value = compute();
-  cache.set(key, value);
+  cache.set(key, { value });
   return value;
 }
 
@@ -32,7 +34,7 @@ export function withHostStyle<P extends object>(
 }
 
 export function getHostStyle(
-  impl: SolidComponentImplementation<any>,
+  impl: ComponentApi,
   values: Record<string, unknown>,
 ): JSX.CSSProperties | undefined {
   return hostStyles.get(impl)?.(values);
@@ -84,10 +86,10 @@ function resolvedValue(value: unknown): unknown {
   return value;
 }
 
-function resolvedProps(
-  source: Record<string, unknown>,
+function resolvedProps<T>(
+  source: Record<string, T | undefined>,
   defaults: Record<string, unknown> = {},
-  unwrap = (value: unknown) => value,
+  unwrap: (value: T | undefined) => unknown = (value) => value,
 ): Record<string, unknown> {
   const read = (key: string) => unwrap(source[key]);
   const setters = new Map<string, (next: unknown) => void>();
@@ -107,7 +109,9 @@ function resolvedProps(
     return setter;
   }
 
-  return new Proxy(Object.create(null) as Record<string, unknown>, {
+  const target: Record<string, unknown> = {};
+  Object.setPrototypeOf(target, null);
+  return new Proxy(target, {
     get(_, key) {
       if (typeof key !== "string") return undefined;
       if (key === "validationFailureMessages") return read("validationErrors");
@@ -124,7 +128,7 @@ function resolvedProps(
   });
 }
 
-export function createNodeProps(node: ComponentNode, impl: SolidComponentImplementation<any>) {
+export function createNodeProps(node: ComponentNode, impl: ComponentApi) {
   let previous = peekValue(node.props);
   const [fieldReaders, setFieldReaders] = createStore<Record<string, () => unknown>>(
     Object.fromEntries(Object.entries(previous).map(([key, value]) => [key, () => value])),

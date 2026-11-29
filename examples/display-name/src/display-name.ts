@@ -66,7 +66,7 @@ export function respondToSave(message: OutboundActionMessage) {
   const action = message.action;
   if (action.surfaceId !== surfaceId || action.name !== saveAction) return;
 
-  const name = action.context?.name;
+  const name: unknown = action.context?.name;
   if (typeof name !== "string" || !name.trim()) return;
 
   return {

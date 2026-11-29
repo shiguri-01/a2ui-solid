@@ -11,7 +11,7 @@ import type { StandardJSONSchemaV1, StandardSchemaV1 } from "@standard-schema/sp
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import { For, Show } from "solid-js";
 import * as v from "valibot";
-import { describe, expect, expectTypeOf, it } from "vite-plus/test";
+import { assert, describe, expect, expectTypeOf, it } from "vite-plus/test";
 
 import {
   A2uiNode,
@@ -22,6 +22,7 @@ import {
   isSolidComponentImplementation,
   type SolidComponentImplementation,
 } from "../../src";
+import { record } from "../../src/schema/standard";
 import { fireClick, fireInput, mountA2uiSurface } from "../helpers";
 
 function conversionOnly<T>(
@@ -59,7 +60,7 @@ describe("Standard JSON Schema component and function registration", () => {
       type Impl = ReturnType<typeof makeImpl>;
       type RichProps = Parameters<Impl["render"]>[0];
 
-      expectTypeOf<Impl>().toMatchTypeOf<SolidComponentImplementation<any>>();
+      expectTypeOf<Impl>().toMatchTypeOf<SolidComponentImplementation<RichProps>>();
       expectTypeOf<RichProps["title"]>().toEqualTypeOf<string>();
       expectTypeOf<RichProps["setTitle"]>().toEqualTypeOf<(value: string) => void>();
       expectTypeOf<RichProps["count"]>().toEqualTypeOf<number>();
@@ -334,34 +335,36 @@ describe("Standard JSON Schema component and function registration", () => {
       const catalog = new Catalog("https://example.com/catalogs/metrics/v1.json", "1.0", [
         MetricCard,
       ]);
-      const doc = catalog.toJson() as Record<string, any>;
+      const doc = catalog.toJson();
 
-      expect(doc.catalogId).toBe("https://example.com/catalogs/metrics/v1.json");
-      expect(doc.protocolVersion).toBe("1.0");
-      expect(doc.components?.MetricCard).toBeDefined();
-      expect(doc.components.MetricCard.properties.component).toEqual({ const: "MetricCard" });
-      expect(doc.components.MetricCard.properties.heading.$ref).toContain(
-        "common_types.json#/$defs/DynamicString",
-      );
-      expect(doc.components.MetricCard.properties.child.$ref).toContain(
-        "common_types.json#/$defs/Child",
-      );
-      expect(doc.components.MetricCard.properties.onInspect.$ref).toContain(
-        "common_types.json#/$defs/Action",
-      );
-      expect(doc.components.MetricCard.properties.delta.minimum).toBe(-100);
-      expect(doc.components.MetricCard.properties.delta.default).toBe(0);
-      expect(doc.components.MetricCard.allowedParents).toEqual(["Column"]);
-      expect(doc.components.MetricCard.allowedChildren).toEqual(["MetricValue"]);
-      expect(doc.components.MetricCard.metadata).toEqual({
-        extensions: { vendor_ui: { category: "analytics" } },
+      expect(doc).toMatchObject({
+        catalogId: "https://example.com/catalogs/metrics/v1.json",
+        protocolVersion: "1.0",
+        components: {
+          MetricCard: {
+            properties: {
+              component: { const: "MetricCard" },
+              delta: { minimum: -100, default: 0 },
+            },
+            allowedParents: ["Column"],
+            allowedChildren: ["MetricValue"],
+            metadata: { extensions: { vendor_ui: { category: "analytics" } } },
+          },
+        },
       });
+      const refs = { heading: "DynamicString", child: "Child", onInspect: "Action" };
+      for (const [prop, ref] of Object.entries(refs)) {
+        expect(doc).toHaveProperty(
+          ["components", "MetricCard", "properties", prop, "$ref"],
+          expect.stringContaining(`common_types.json#/$defs/${ref}`),
+        );
+      }
 
       const processor = new MessageProcessor([catalog]);
       const capabilities = processor.getRendererCapabilities({
         versions: ["1.0"],
         includeInlineCatalogs: true,
-      }) as Record<string, any>;
+      });
       expect(capabilities).toBeDefined();
     });
   });
@@ -441,11 +444,10 @@ describe("Standard JSON Schema component and function registration", () => {
         }),
       ).not.toThrow();
 
-      const doc = catalog.toJson() as Record<string, any>;
-      const compDoc = doc.components.OpenBag;
-      expect(compDoc.unevaluatedProperties === true || compDoc.additionalProperties === true).toBe(
-        true,
-      );
+      const { components } = catalog.toJson();
+      const compDoc = record(components) ? components.OpenBag : undefined;
+      assert(record(compDoc), "Expected an OpenBag component definition");
+      expect([compDoc.unevaluatedProperties, compDoc.additionalProperties]).toContain(true);
 
       for (const keyword of ["additionalProperties", "unevaluatedProperties"]) {
         const schema = conversionOnly<{ title: string }>(() => ({

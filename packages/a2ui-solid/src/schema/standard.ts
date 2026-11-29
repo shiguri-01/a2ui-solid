@@ -3,7 +3,7 @@ import type { StandardJSONSchemaV1, StandardSchemaV1 } from "@standard-schema/sp
 import type { A2uiFieldOptions, A2uiSchemaHelpers } from "../types";
 
 export type JsonSchema = Record<string, unknown>;
-type Schema = StandardJSONSchemaV1<any, any>;
+type Schema = StandardJSONSchemaV1;
 
 export function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

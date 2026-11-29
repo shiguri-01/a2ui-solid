@@ -1,6 +1,6 @@
 import { Catalog, MessageProcessor, RELAXED_VALIDATION, STRICT_VALIDATION } from "@a2ui/web_core";
 import { flush } from "solid-js";
-import { describe, expect, it } from "vite-plus/test";
+import { assert, describe, expect, it } from "vite-plus/test";
 
 import {
   A2uiSurface,
@@ -66,10 +66,12 @@ describe("A2UI v1.0 Basic Catalog — catalog structure, display, and layout com
         expect(basicCatalog.functions.has(fnName)).toBe(true);
       }
 
-      const jsonDoc = basicCatalog.toJson() as Record<string, any>;
+      const jsonDoc = basicCatalog.toJson();
       expect(jsonDoc.catalogId).toBe(BASIC_CATALOG_ID);
       expect(jsonDoc.protocolVersion).toBe("1.0");
-      expect(Object.keys(jsonDoc.components ?? {})).toEqual([...EXPECTED_V1_BASIC_COMPONENTS]);
+      const { components } = jsonDoc;
+      assert(typeof components === "object" && components !== null, "Expected catalog components");
+      expect(Object.keys(components)).toEqual([...EXPECTED_V1_BASIC_COMPONENTS]);
       expect(() => Catalog.fromJson(jsonDoc)).not.toThrow();
     });
   });
