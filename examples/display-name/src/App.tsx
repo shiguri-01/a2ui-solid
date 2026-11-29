@@ -14,11 +14,11 @@ const messageTabs = [
 type MessageView = (typeof messageTabs)[number]["id"];
 type InitialMessageName = keyof typeof initialMessages;
 
-const initialMessageNames = [
-  "createSurface",
-  "updateDataModel",
-  "updateComponents",
-] satisfies InitialMessageName[];
+const initialMessageNames = Object.keys(initialMessages);
+
+function isInitialMessageName(name: string): name is InitialMessageName {
+  return Object.hasOwn(initialMessages, name);
+}
 
 export default function App() {
   const [view, setView] = createSignal<MessageView>("initial");
@@ -114,8 +114,8 @@ export default function App() {
               <select
                 value={initialMessage()}
                 onChange={(event) => {
-                  const name = initialMessageNames[event.currentTarget.selectedIndex];
-                  if (name) setInitialMessage(name);
+                  const name = event.currentTarget.value;
+                  if (isInitialMessageName(name)) setInitialMessage(name);
                 }}
               >
                 <For each={initialMessageNames}>

@@ -4,8 +4,6 @@ import type { StandardComponentDefinition, StandardFunctionDefinition } from "..
 import { allowsAdditionalProperties, readSchemaForCatalog } from "./portable";
 import { commonRef, type JsonSchema, record } from "./standard";
 
-type Schema = StandardJSONSchemaV1;
-
 type ObjectSchemaDocument = JsonSchema & {
   type: "object";
   properties: Record<string, unknown>;
@@ -41,7 +39,7 @@ export function assertSupportedComponentKeywords(name: string, schema: JsonSchem
 }
 
 export function componentDocument(
-  definition: StandardComponentDefinition<Schema>,
+  definition: StandardComponentDefinition<StandardJSONSchemaV1>,
 ): ObjectSchemaDocument {
   const { name, schema, checkable, allowedParents, allowedChildren, metadata } = definition;
   const authored = readSchemaForCatalog(schema, name);
@@ -79,7 +77,7 @@ export function componentDocument(
 }
 
 export function functionDocument(
-  definition: StandardFunctionDefinition<Schema>,
+  definition: StandardFunctionDefinition<StandardJSONSchemaV1>,
 ): ObjectSchemaDocument {
   const { name, schema, description, returnType, allowedCallers, requiresUserActivation } =
     definition;

@@ -1,6 +1,23 @@
 import { type Accessor, createEffect, createSignal, onCleanup } from "solid-js";
 
+import { record } from "../schema/standard";
 import type { ComponentNode, ResolvedAccessibility } from "../types";
+
+export function readAccessibility(value: unknown): ResolvedAccessibility | undefined {
+  if (!record(value)) return undefined;
+  const { label, description, live, hidden } = value;
+  return {
+    label: typeof label === "string" ? label : undefined,
+    description: typeof description === "string" ? description : undefined,
+    live: live === "off" || live === "polite" || live === "assertive" ? live : undefined,
+    hidden: typeof hidden === "boolean" ? hidden : undefined,
+  };
+}
+
+export function ariaBoolean(value: boolean | undefined): "true" | "false" | undefined {
+  if (value === undefined) return undefined;
+  return value ? "true" : "false";
+}
 
 function elementRef<T extends Element>(initialize?: (element: T) => void) {
   const [current, setCurrent] = createSignal<T>();

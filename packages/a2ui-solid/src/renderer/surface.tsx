@@ -2,14 +2,8 @@ import { NodeResolver } from "@a2ui/web_core";
 import type { JSX } from "@solidjs/web";
 import { type Component, createComponent, createMemo, onCleanup, Show } from "solid-js";
 
-import { record } from "../schema";
-import type {
-  A2uiNodeProps,
-  A2uiSurfaceProps,
-  ResolvedAccessibility,
-  SurfaceModel,
-} from "../types";
-import { useAccessibility } from "./accessibility";
+import type { A2uiNodeProps, A2uiSurfaceProps, SurfaceModel } from "../types";
+import { ariaBoolean, readAccessibility, useAccessibility } from "./accessibility";
 import { NodeContext, SurfaceContext } from "./context";
 import { createNodeProps, getHostStyle, renderable, type RenderableNode } from "./props";
 import { fromA2uiSignal } from "./signals";
@@ -47,20 +41,9 @@ export function A2uiNode(props: A2uiNodeProps): JSX.Element {
   );
 }
 
-function readAccessibility(value: unknown): ResolvedAccessibility | undefined {
-  if (!record(value)) return undefined;
-  const { label, description, live, hidden } = value;
-  return {
-    label: typeof label === "string" ? label : undefined,
-    description: typeof description === "string" ? description : undefined,
-    live: live === "off" || live === "polite" || live === "assertive" ? live : undefined,
-    hidden: typeof hidden === "boolean" ? hidden : undefined,
-  };
-}
-
 function renderNode(node: RenderableNode) {
   const impl = node.impl;
-  const props = createNodeProps(node, impl);
+  const props = createNodeProps(node);
   // NodeResolver associates the implementation with this node's resolved props, but its
   // types do not express that relationship. Only dispatch this renderer with this proxy.
   // oxlint-disable-next-line typescript/consistent-type-assertions -- Bridge web_core's erased node props to the registered Solid renderer.
@@ -87,14 +70,8 @@ function renderNode(node: RenderableNode) {
       aria-label={target() ? undefined : accessibility()?.label}
       aria-description={target() ? undefined : accessibility()?.description}
       aria-live={accessibility()?.live}
-      inert={Boolean(accessibility()?.hidden)}
-      aria-hidden={
-        accessibility()?.hidden === undefined
-          ? undefined
-          : accessibility()?.hidden
-            ? "true"
-            : "false"
-      }
+      inert={accessibility()?.hidden === true}
+      aria-hidden={ariaBoolean(accessibility()?.hidden)}
       style={{
         flex:
           typeof props.weight === "number" && Number.isFinite(props.weight)

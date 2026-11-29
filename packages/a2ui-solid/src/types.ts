@@ -307,6 +307,9 @@ export interface SolidComponentImplementation<
   readonly render: Component<P>;
 }
 
+/** Catalog view of a Solid component. Its specific render props are unknown to the catalog. */
+export type SolidCatalogComponent = SolidComponentImplementation<never>;
+
 /** Props for `<A2uiSurface />`. */
 export interface A2uiSurfaceProps {
   surface: SurfaceModel | null | undefined;
@@ -351,39 +354,21 @@ export interface A2uiObjectOptions {
   readonly allowAdditionalProperties?: boolean;
 }
 
-type OptionalInputKeysOfShape<Shape extends Record<string, StandardJSONSchemaV1>> = {
-  [K in keyof Shape]: undefined extends StandardJSONSchemaV1.InferInput<Shape[K]> ? K : never;
-}[keyof Shape];
+type SchemaShape = Record<string, StandardJSONSchemaV1>;
 
-type RequiredInputKeysOfShape<Shape extends Record<string, StandardJSONSchemaV1>> = Exclude<
-  keyof Shape,
-  OptionalInputKeysOfShape<Shape>
->;
-
-type OptionalOutputKeysOfShape<Shape extends Record<string, StandardJSONSchemaV1>> = {
-  [K in keyof Shape]: undefined extends StandardJSONSchemaV1.InferOutput<Shape[K]> ? K : never;
-}[keyof Shape];
-
-type RequiredOutputKeysOfShape<Shape extends Record<string, StandardJSONSchemaV1>> = Exclude<
-  keyof Shape,
-  OptionalOutputKeysOfShape<Shape>
->;
-
-export type InferShapeInput<Shape extends Record<string, StandardJSONSchemaV1>> = Prettify<
-  {
-    [K in RequiredInputKeysOfShape<Shape>]: StandardJSONSchemaV1.InferInput<Shape[K]>;
-  } & {
-    [K in OptionalInputKeysOfShape<Shape>]?: StandardJSONSchemaV1.InferInput<Shape[K]>;
+type OptionalIfUndefined<Fields> = Prettify<
+  { -readonly [K in keyof Fields as undefined extends Fields[K] ? never : K]-?: Fields[K] } & {
+    -readonly [K in keyof Fields as undefined extends Fields[K] ? K : never]?: Fields[K];
   }
 >;
 
-export type InferShapeOutput<Shape extends Record<string, StandardJSONSchemaV1>> = Prettify<
-  {
-    [K in RequiredOutputKeysOfShape<Shape>]: StandardJSONSchemaV1.InferOutput<Shape[K]>;
-  } & {
-    [K in OptionalOutputKeysOfShape<Shape>]?: StandardJSONSchemaV1.InferOutput<Shape[K]>;
-  }
->;
+export type InferShapeInput<Shape extends SchemaShape> = OptionalIfUndefined<{
+  [K in keyof Shape]: StandardJSONSchemaV1.InferInput<Shape[K]>;
+}>;
+
+export type InferShapeOutput<Shape extends SchemaShape> = OptionalIfUndefined<{
+  [K in keyof Shape]: StandardJSONSchemaV1.InferOutput<Shape[K]>;
+}>;
 
 /** Schema-library-agnostic Standard JSON Schema builders for A2UI v1.0 wire types. */
 export interface A2uiSchemaHelpers {
@@ -420,7 +405,7 @@ export interface A2uiSchemaHelpers {
     StandardJSONSchemaV1.InferInput<S> | undefined,
     NonNullable<StandardJSONSchemaV1.InferOutput<S>>
   >;
-  object<Shape extends Record<string, StandardJSONSchemaV1>>(
+  object<Shape extends SchemaShape>(
     shape: Shape,
     options?: A2uiObjectOptions,
   ): StandardJSONSchemaV1<InferShapeInput<Shape>, InferShapeOutput<Shape>>;

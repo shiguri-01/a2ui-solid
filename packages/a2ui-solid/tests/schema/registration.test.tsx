@@ -86,6 +86,28 @@ describe("Standard JSON Schema component and function registration", () => {
       expect(typeof makeImpl).toBe("function");
     });
 
+    it("infers optional inputs and defaulted outputs from the same schema shape", () => {
+      const schema = a2ui.object({
+        label: toStandardJsonSchema(v.string()),
+        note: toStandardJsonSchema(v.optional(v.string())),
+        weight: a2ui.optional(a2ui.weight(), 0),
+      } as const);
+
+      expectTypeOf<StandardJSONSchemaV1.InferInput<typeof schema>>().toEqualTypeOf<{
+        label: string;
+        note?: string;
+        weight?: number;
+      }>();
+      expectTypeOf<StandardJSONSchemaV1.InferOutput<typeof schema>>().toEqualTypeOf<{
+        label: string;
+        note?: string;
+        weight: number;
+      }>();
+      expect(schema["~standard"].jsonSchema.output({ target: "draft-2020-12" }).required).toEqual([
+        "label",
+      ]);
+    });
+
     it("infers component props and function arguments from named schema output interfaces", () => {
       interface LabelFields {
         label: string;
@@ -110,21 +132,6 @@ describe("Standard JSON Schema component and function registration", () => {
 
       expect(label.schema.safeParse({ label: "example" }).success).toBe(true);
       expect(formatLabel.schema.safeParse({ label: "example" }).success).toBe(true);
-    });
-
-    it("rejects validate-only StandardSchemaV1 without ~standard.jsonSchema at compile time", () => {
-      const validateOnlySchema: StandardSchemaV1<{ title: string }> = v.strictObject({
-        title: v.string(),
-      });
-
-      const checkCall = () =>
-        createComponentImplementation(
-          // @ts-expect-error validate-only StandardSchemaV1 lacks ~standard.jsonSchema
-          { name: "InvalidSchemaComp", schema: validateOnlySchema },
-          () => <div />,
-        );
-
-      expect(typeof checkCall).toBe("function");
     });
   });
 
@@ -198,7 +205,7 @@ describe("Standard JSON Schema component and function registration", () => {
   });
 
   describe("Condition 1: StandardJSONSchemaV1 requirement (~standard.jsonSchema)", () => {
-    it("throws a clear error at runtime when given a validate-only Standard Schema without jsonSchema", () => {
+    it("rejects a validate-only Standard Schema at compile time and with a clear runtime error", () => {
       const validateOnlySchema: StandardSchemaV1<{ title: string }> = v.strictObject({
         title: v.string(),
       });

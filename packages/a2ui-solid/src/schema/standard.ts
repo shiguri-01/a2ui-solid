@@ -3,23 +3,25 @@ import type { StandardJSONSchemaV1 } from "@standard-schema/spec";
 import type { A2uiFieldOptions, A2uiSchemaHelpers } from "../types";
 
 export type JsonSchema = Record<string, unknown>;
-type Schema = StandardJSONSchemaV1;
 
 export function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function standard(schema: Schema): Schema["~standard"] {
-  const std = schema?.["~standard"];
-  const json = std?.jsonSchema;
-  if (!std || typeof json?.input !== "function" || typeof json?.output !== "function") {
+function requireStandardProperties(schema: StandardJSONSchemaV1) {
+  const properties = schema?.["~standard"];
+  const converter = properties?.jsonSchema;
+  if (typeof converter?.input !== "function" || typeof converter.output !== "function") {
     throw new TypeError("Expected a Standard JSON Schema with ~standard.jsonSchema.");
   }
-  return std;
+  return properties;
 }
 
-export function jsonSchema(schema: Schema, mode: "input" | "output" = "output"): JsonSchema {
-  const json = standard(schema).jsonSchema;
+export function jsonSchema(
+  schema: StandardJSONSchemaV1,
+  mode: "input" | "output" = "output",
+): JsonSchema {
+  const json = requireStandardProperties(schema).jsonSchema;
   return json[mode]({ target: "draft-2020-12" });
 }
 
@@ -44,8 +46,8 @@ const ref = <I, O = I>(name: string, options?: A2uiFieldOptions) =>
 
 const optionalFields = new WeakSet<object>();
 
-function optional<S extends Schema>(inner: S, defaultValue?: unknown): Schema {
-  standard(inner);
+function optional(inner: StandardJSONSchemaV1, defaultValue?: unknown): StandardJSONSchemaV1 {
+  requireStandardProperties(inner);
   const wrapped = makeSchema((mode) => ({
     ...jsonSchema(inner, mode),
     ...(defaultValue === undefined ? {} : { default: defaultValue }),
@@ -54,14 +56,13 @@ function optional<S extends Schema>(inner: S, defaultValue?: unknown): Schema {
   return wrapped;
 }
 
-function isOptional(child: Schema): boolean {
+function isOptional(child: StandardJSONSchemaV1): boolean {
   if (optionalFields.has(child)) return true;
-  const std = standard(child);
-  if (!("validate" in std) || typeof std.validate !== "function") return false;
-  // JSON conversion does not require validation. Probe the optional Standard Schema
-  // method with its receiver and inspect the result without assuming its output type.
-  const result: unknown = Reflect.apply(std.validate, std, [undefined]);
-  return record(result) && !(result instanceof Promise) && !result.issues;
+  const properties = requireStandardProperties(child);
+  if (!("validate" in properties) || typeof properties.validate !== "function") return false;
+  // Only a synchronous Standard Schema success can tell us that undefined is accepted.
+  const result: unknown = Reflect.apply(properties.validate, properties, [undefined]);
+  return record(result) && "value" in result && !result.issues;
 }
 
 export const a2ui: A2uiSchemaHelpers = {
@@ -79,7 +80,7 @@ export const a2ui: A2uiSchemaHelpers = {
   optional,
   object: (shape, options) => {
     const entries = Object.entries(shape);
-    for (const [, child] of entries) standard(child);
+    for (const [, child] of entries) requireStandardProperties(child);
     return makeSchema((mode) => ({
       type: "object",
       properties: Object.fromEntries(entries.map(([k, child]) => [k, jsonSchema(child, mode)])),

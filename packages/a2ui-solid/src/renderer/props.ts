@@ -10,7 +10,7 @@ import { createStore } from "solid-js";
 import { ZodDefault, ZodObject } from "zod";
 
 import { isSolidComponentImplementation, record } from "../schema";
-import type { ComponentApi, ComponentNode, SolidComponentImplementation } from "../types";
+import type { ComponentApi, ComponentNode, SolidCatalogComponent } from "../types";
 import { subscribe } from "./signals";
 
 const hostStyles = new WeakMap<object, (values: Record<string, unknown>) => JSX.CSSProperties>();
@@ -26,7 +26,7 @@ function memoize<R>(cache: Cache<R>, key: object, compute: () => R): R {
   return value;
 }
 
-export function withHostStyle<I extends SolidComponentImplementation<never>>(
+export function withHostStyle<I extends SolidCatalogComponent>(
   impl: I,
   compute: (values: Record<string, unknown>) => JSX.CSSProperties,
 ): I {
@@ -41,7 +41,7 @@ export function getHostStyle(
   return hostStyles.get(impl)?.(values);
 }
 
-export type RenderableNode = ComponentNode & { impl: SolidComponentImplementation<never> };
+export type RenderableNode = ComponentNode & { impl: SolidCatalogComponent };
 
 export function renderable(node: ComponentNode | null | undefined): node is RenderableNode {
   return (
@@ -128,7 +128,7 @@ function resolvedProps<T>(
   });
 }
 
-export function createNodeProps(node: ComponentNode, impl: ComponentApi) {
+export function createNodeProps(node: RenderableNode) {
   let previous = peekValue(node.props);
   const [fieldReaders, setFieldReaders] = createStore<Record<string, () => unknown>>(
     Object.fromEntries(Object.entries(previous).map(([key, value]) => [key, () => value])),
@@ -147,7 +147,7 @@ export function createNodeProps(node: ComponentNode, impl: ComponentApi) {
     });
   });
 
-  const defaults = memoize(defaultsCache, impl, () => zodFieldDefaults(impl.schema));
+  const defaults = memoize(defaultsCache, node.impl, () => zodFieldDefaults(node.impl.schema));
   return resolvedProps(fieldReaders, defaults, (field) =>
     typeof field === "function" ? field() : field,
   );

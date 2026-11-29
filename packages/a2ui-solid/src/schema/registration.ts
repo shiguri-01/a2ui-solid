@@ -17,6 +17,7 @@ import type {
   InferA2uiReturnType,
   ResolveSolidFunctionArgs,
   ResolveSolidProps,
+  SolidCatalogComponent,
   SolidComponentImplementation,
   StandardComponentDefinition,
   StandardFunctionDefinition,
@@ -28,7 +29,7 @@ import {
 } from "./catalog-document";
 import { record } from "./standard";
 
-type Schema = StandardJSONSchemaV1;
+type ObjectOutputSchema = StandardJSONSchemaV1<unknown, object>;
 
 const singleEntryCatalogHeader = { catalogId: "urn:a2ui-solid:schema", protocolVersion: "1.0" };
 
@@ -54,7 +55,7 @@ class JsonSolidComponent<P extends object>
   }
 }
 
-export function createComponentImplementation<S extends StandardJSONSchemaV1<unknown, object>>(
+export function createComponentImplementation<S extends ObjectOutputSchema>(
   definition: StandardComponentDefinition<S>,
   render: Component<ResolveSolidProps<StandardJSONSchemaV1.InferOutput<S>>>,
 ): SolidComponentImplementation<ResolveSolidProps<StandardJSONSchemaV1.InferOutput<S>>>;
@@ -66,7 +67,7 @@ export function createComponentImplementation<
   P extends object = ResolveSolidProps<Record<string, unknown>>,
 >(api: ComponentApi, render: Component<P>): SolidComponentImplementation<P>;
 export function createComponentImplementation<P extends object>(
-  definitionOrApi: ComponentApi | StandardComponentDefinition<Schema>,
+  definitionOrApi: ComponentApi | StandardComponentDefinition<StandardJSONSchemaV1>,
   render: Component<P>,
 ): SolidComponentImplementation<P> {
   if (definitionOrApi instanceof JsonComponentApi) {
@@ -90,14 +91,12 @@ export function createComponentImplementation<P extends object>(
   return new JsonSolidComponent(api, render);
 }
 
-export function isSolidComponentImplementation(
-  value: unknown,
-): value is SolidComponentImplementation<never> {
+export function isSolidComponentImplementation(value: unknown): value is SolidCatalogComponent {
   return (
     record(value) &&
     typeof value.name === "string" &&
-    value.schema instanceof ZodType &&
-    typeof value.render === "function"
+    typeof value.render === "function" &&
+    value.schema instanceof ZodType
   );
 }
 
@@ -114,7 +113,7 @@ class JsonSolidFunction extends JsonFunctionApi implements FunctionImplementatio
 }
 
 export function createFunctionImplementation<
-  S extends StandardJSONSchemaV1<unknown, object>,
+  S extends ObjectOutputSchema,
   TReturn extends string = string,
 >(
   definition: StandardFunctionDefinition<S, TReturn>,
@@ -135,7 +134,7 @@ export function createFunctionImplementation<Api extends FunctionApi>(
     | A2uiCoreSignal<InferA2uiReturnType<Api["returnType"]>>,
 ): FunctionImplementation;
 export function createFunctionImplementation(
-  definitionOrApi: FunctionApi | StandardFunctionDefinition<Schema>,
+  definitionOrApi: FunctionApi | StandardFunctionDefinition<StandardJSONSchemaV1>,
   execute: FunctionImplementation["execute"],
 ): FunctionImplementation {
   if (definitionOrApi instanceof JsonFunctionApi)
