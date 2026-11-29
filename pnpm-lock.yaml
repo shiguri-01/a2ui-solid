@@ -303,6 +303,9 @@ importers:
       dompurify:
         specifier: ^3.5.0
         version: 3.5.0
+      zod:
+        specifier: ^3.25.76
+        version: 3.25.76
     devDependencies:
       '@a2ui/web_core':
         specifier: 'catalog:'

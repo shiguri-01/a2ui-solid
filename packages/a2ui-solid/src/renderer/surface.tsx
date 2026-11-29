@@ -1,18 +1,17 @@
 import { NodeResolver } from "@a2ui/web_core";
 import type { JSX } from "@solidjs/web";
-import { createComponent, createMemo, onCleanup, Show } from "solid-js";
+import { type Component, createComponent, createMemo, onCleanup, Show } from "solid-js";
 
+import { record } from "../schema";
 import type {
   A2uiNodeProps,
   A2uiSurfaceProps,
-  ComponentNode,
   ResolvedAccessibility,
-  SolidComponentImplementation,
   SurfaceModel,
 } from "../types";
 import { useAccessibility } from "./accessibility";
 import { NodeContext, SurfaceContext } from "./context";
-import { createNodeProps, getHostStyle, renderable } from "./props";
+import { createNodeProps, getHostStyle, renderable, type RenderableNode } from "./props";
 import { fromA2uiSignal } from "./signals";
 
 export function A2uiSurface(props: A2uiSurfaceProps): JSX.Element {
@@ -43,16 +42,30 @@ function renderSurface(surface: SurfaceModel, props: A2uiSurfaceProps) {
 export function A2uiNode(props: A2uiNodeProps): JSX.Element {
   return (
     <Show when={renderable(props.node) && props.node} keyed>
-      {(node) => renderNode(node, node.impl)}
+      {(node) => renderNode(node)}
     </Show>
   );
 }
 
-function renderNode(node: ComponentNode, impl: SolidComponentImplementation<any>) {
+function readAccessibility(value: unknown): ResolvedAccessibility | undefined {
+  if (!record(value)) return undefined;
+  const { label, description, live, hidden } = value;
+  return {
+    label: typeof label === "string" ? label : undefined,
+    description: typeof description === "string" ? description : undefined,
+    live: live === "off" || live === "polite" || live === "assertive" ? live : undefined,
+    hidden: typeof hidden === "boolean" ? hidden : undefined,
+  };
+}
+
+function renderNode(node: RenderableNode) {
+  const impl = node.impl;
   const props = createNodeProps(node, impl);
-  const accessibility = createMemo(
-    () => props["@accessibility"] as ResolvedAccessibility | undefined,
-  );
+  // NodeResolver associates the implementation with this node's resolved props, but its
+  // types do not express that relationship. Only dispatch this renderer with this proxy.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- Bridge web_core's erased node props to the registered Solid renderer.
+  const render = impl.render as Component<typeof props>;
+  const accessibility = createMemo(() => readAccessibility(props["@accessibility"]));
   const { target, accessibilityTargetRef, validationErrorsRef } = useAccessibility(
     node,
     accessibility,
@@ -90,7 +103,7 @@ function renderNode(node: ComponentNode, impl: SolidComponentImplementation<any>
         ...getHostStyle(impl, props),
       }}
     >
-      <NodeContext value={context}>{createComponent(impl.render, props)}</NodeContext>
+      <NodeContext value={context}>{createComponent(render, props)}</NodeContext>
     </div>
   );
 }

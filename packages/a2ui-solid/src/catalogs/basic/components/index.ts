@@ -39,7 +39,7 @@ export {
   A2uiVideo,
 };
 
-export const SOLID_BASIC_COMPONENTS: readonly SolidComponentImplementation<any>[] = [
+export const SOLID_BASIC_COMPONENTS: readonly SolidComponentImplementation<never>[] = [
   A2uiText,
   A2uiImage,
   A2uiIcon,

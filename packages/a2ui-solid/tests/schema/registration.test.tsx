@@ -86,6 +86,32 @@ describe("Standard JSON Schema component and function registration", () => {
       expect(typeof makeImpl).toBe("function");
     });
 
+    it("infers component props and function arguments from named schema output interfaces", () => {
+      interface LabelFields {
+        label: string;
+      }
+
+      const schema = conversionOnly<LabelFields>(() => ({
+        type: "object",
+        properties: { label: { type: "string" } },
+        required: ["label"],
+      }));
+      const label = createComponentImplementation({ name: "InterfaceLabel", schema }, (props) => {
+        expectTypeOf<typeof props.label>().toEqualTypeOf<string>();
+        return <span>{props.label}</span>;
+      });
+      const formatLabel = createFunctionImplementation(
+        { name: "formatInterfaceLabel", schema, returnType: "string" },
+        (args) => {
+          expectTypeOf<typeof args.label>().toEqualTypeOf<string>();
+          return args.label.toUpperCase();
+        },
+      );
+
+      expect(label.schema.safeParse({ label: "example" }).success).toBe(true);
+      expect(formatLabel.schema.safeParse({ label: "example" }).success).toBe(true);
+    });
+
     it("rejects validate-only StandardSchemaV1 without ~standard.jsonSchema at compile time", () => {
       const validateOnlySchema: StandardSchemaV1<{ title: string }> = v.strictObject({
         title: v.string(),

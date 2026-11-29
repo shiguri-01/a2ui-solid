@@ -9,6 +9,7 @@ import {
 } from "@a2ui/web_core";
 import type { StandardJSONSchemaV1 } from "@standard-schema/spec";
 import type { Component } from "solid-js";
+import { ZodType } from "zod";
 
 import type {
   A2uiCoreSignal,
@@ -34,25 +35,26 @@ const singleEntryCatalogHeader = { catalogId: "urn:a2ui-solid:schema", protocolV
 function hasZodSchema<T extends { readonly schema: unknown }>(
   definition: T,
 ): definition is Extract<T, { readonly schema: ComponentApi["schema"] }> {
-  const { schema } = definition;
-  return record(schema) && typeof schema.safeParse === "function" && record(schema._def);
+  return definition.schema instanceof ZodType;
 }
 
-const renderers = new WeakMap<JsonComponentApi, Component<any>>();
+class JsonSolidComponent<P extends object>
+  extends JsonComponentApi
+  implements SolidComponentImplementation<P>
+{
+  // JsonComponentApi freezes its public properties in super().
+  readonly #render: Component<P>;
 
-class JsonSolidComponent extends JsonComponentApi implements SolidComponentImplementation<any> {
-  constructor(api: JsonComponentApi, render: Component<any>) {
+  constructor(api: JsonComponentApi, render: Component<P>) {
     super(api.name, api.jsonSchema, () => api.schema);
-    renderers.set(this, render);
+    this.#render = render;
   }
-  get render(): Component<any> {
-    return renderers.get(this)!;
+  get render(): Component<P> {
+    return this.#render;
   }
 }
 
-export function createComponentImplementation<
-  S extends StandardJSONSchemaV1<any, Record<string, any>>,
->(
+export function createComponentImplementation<S extends StandardJSONSchemaV1<unknown, object>>(
   definition: StandardComponentDefinition<S>,
   render: Component<ResolveSolidProps<StandardJSONSchemaV1.InferOutput<S>>>,
 ): SolidComponentImplementation<ResolveSolidProps<StandardJSONSchemaV1.InferOutput<S>>>;
@@ -63,10 +65,10 @@ export function createComponentImplementation<P extends object>(
 export function createComponentImplementation<
   P extends object = ResolveSolidProps<Record<string, unknown>>,
 >(api: ComponentApi, render: Component<P>): SolidComponentImplementation<P>;
-export function createComponentImplementation(
+export function createComponentImplementation<P extends object>(
   definitionOrApi: ComponentApi | StandardComponentDefinition<Schema>,
-  render: Component<any>,
-): SolidComponentImplementation<any> {
+  render: Component<P>,
+): SolidComponentImplementation<P> {
   if (definitionOrApi instanceof JsonComponentApi) {
     assertSupportedComponentKeywords(definitionOrApi.name, definitionOrApi.jsonSchema);
     return new JsonSolidComponent(definitionOrApi, render);
@@ -90,29 +92,29 @@ export function createComponentImplementation(
 
 export function isSolidComponentImplementation(
   value: unknown,
-): value is SolidComponentImplementation<any> {
+): value is SolidComponentImplementation<never> {
   return (
     record(value) &&
     typeof value.name === "string" &&
-    "schema" in value &&
+    value.schema instanceof ZodType &&
     typeof value.render === "function"
   );
 }
 
-const handlers = new WeakMap<JsonFunctionApi, FunctionImplementation["execute"]>();
-
 class JsonSolidFunction extends JsonFunctionApi implements FunctionImplementation {
+  readonly #execute: FunctionImplementation["execute"];
+
   constructor(api: JsonFunctionApi, execute: FunctionImplementation["execute"]) {
     super(api.name, api.jsonSchema, () => api.schema);
-    handlers.set(this, execute);
+    this.#execute = execute;
   }
   get execute(): FunctionImplementation["execute"] {
-    return handlers.get(this)!;
+    return this.#execute;
   }
 }
 
 export function createFunctionImplementation<
-  S extends StandardJSONSchemaV1<any, Record<string, any>>,
+  S extends StandardJSONSchemaV1<unknown, object>,
   TReturn extends string = string,
 >(
   definition: StandardFunctionDefinition<S, TReturn>,

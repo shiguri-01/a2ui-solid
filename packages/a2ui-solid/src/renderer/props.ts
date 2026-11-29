@@ -7,6 +7,7 @@ import {
 } from "@a2ui/web_core";
 import type { JSX } from "@solidjs/web";
 import { createStore } from "solid-js";
+import { ZodDefault, ZodObject } from "zod";
 
 import { isSolidComponentImplementation, record } from "../schema";
 import type { ComponentApi, ComponentNode, SolidComponentImplementation } from "../types";
@@ -25,11 +26,11 @@ function memoize<R>(cache: Cache<R>, key: object, compute: () => R): R {
   return value;
 }
 
-export function withHostStyle<P extends object>(
-  impl: SolidComponentImplementation<P>,
-  compute: (values: P) => JSX.CSSProperties,
-): SolidComponentImplementation<P> {
-  hostStyles.set(impl, compute as (values: Record<string, unknown>) => JSX.CSSProperties);
+export function withHostStyle<I extends SolidComponentImplementation<never>>(
+  impl: I,
+  compute: (values: Record<string, unknown>) => JSX.CSSProperties,
+): I {
+  hostStyles.set(impl, compute);
   return impl;
 }
 
@@ -40,9 +41,9 @@ export function getHostStyle(
   return hostStyles.get(impl)?.(values);
 }
 
-export function renderable(node: ComponentNode | null | undefined): node is ComponentNode & {
-  impl: SolidComponentImplementation<any>;
-} {
+export type RenderableNode = ComponentNode & { impl: SolidComponentImplementation<never> };
+
+export function renderable(node: ComponentNode | null | undefined): node is RenderableNode {
   return (
     !!node &&
     !node.isPlaceholder &&
@@ -59,20 +60,19 @@ export function flexAlignment(value: unknown): string | undefined {
 }
 
 function zodFieldDefaults(schema: unknown): Record<string, unknown> {
-  if (!record(schema)) return {};
-  const shape = typeof schema.shape === "function" ? schema.shape() : schema.shape;
+  if (!(schema instanceof ZodObject)) return {};
+  const shape: unknown = schema.shape;
   if (!record(shape)) return {};
-
   const defaults: Record<string, unknown> = {};
   for (const [key, field] of Object.entries(shape)) {
     let current = field;
-    while (record(current) && record(current._def)) {
-      const definition = current._def;
-      if (definition.typeName === "ZodDefault" && typeof definition.defaultValue === "function") {
-        defaults[key] = definition.defaultValue();
+    while (record(current)) {
+      if (current instanceof ZodDefault) {
+        defaults[key] = current._def.defaultValue();
         break;
       }
-      current = definition.innerType;
+      const definition = current._def;
+      current = record(definition) ? definition.innerType : undefined;
     }
   }
   return defaults;
@@ -99,7 +99,7 @@ function resolvedProps<T>(
     const existing = setters.get(key);
     if (existing) return existing;
 
-    const bindingKey = key[3]!.toLowerCase() + key.slice(4);
+    const bindingKey = key.charAt(3).toLowerCase() + key.slice(4);
     const setter = (next: unknown) => {
       const currentBinding = read(bindingKey);
       if (currentBinding instanceof ResolvedBinding && isWritable(currentBinding))

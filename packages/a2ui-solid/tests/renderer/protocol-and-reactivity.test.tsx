@@ -14,6 +14,7 @@ import {
   signal as coreSignal,
   STRICT_VALIDATION,
 } from "@a2ui/web_core";
+import { AgentToRendererMessageSchema } from "@a2ui/web_core/v1_0";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import { createRoot, flush } from "solid-js";
 import * as v from "valibot";
@@ -27,7 +28,17 @@ import {
   fromA2uiSignal,
   useA2uiNode,
 } from "../../src";
+import { record } from "../../src/schema/standard";
 import { fireClick, fireInput, mountA2uiSurface } from "../helpers";
+
+function readFixtureMessages(fixture: string): ProcessableMessage[] {
+  const payload: unknown = JSON.parse(fixture);
+  if (!record(payload) || !Array.isArray(payload.messages)) {
+    throw new TypeError("Expected a fixture with a messages array");
+  }
+  const messages: readonly unknown[] = payload.messages;
+  return messages.map((message) => AgentToRendererMessageSchema.parse(message));
+}
 
 describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained Solid reactivity", () => {
   describe("fromA2uiSignal reactive bridge", () => {
@@ -526,7 +537,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
                   text: {
                     "@call": "openUrl",
                     args: { url: "https://evil.example.com" },
-                  } as never,
+                  },
                 },
               ],
             },
@@ -707,7 +718,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
 
   describe("Official A2UI v1.0 specification example fixtures (end-to-end)", () => {
     it("executes official login-form.json fixture end-to-end: validation errors, reactive enablement, and action dispatch", () => {
-      const loginFormExample = JSON.parse(loginFormFixture) as { messages: ProcessableMessage[] };
+      const messages = readFixtureMessages(loginFormFixture);
       const actions: Array<{ name: string; context: Record<string, unknown> }> = [];
       const { byA2uiId } = mountA2uiSurface({
         surfaceId: "gallery-login-form",
@@ -715,7 +726,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
         actionHandler: (a) => {
           actions.push({ name: a.name, context: a.context });
         },
-        messages: loginFormExample.messages,
+        messages,
       });
 
       const emailInput = byA2uiId("email_field")!.querySelector("input")!;
@@ -746,9 +757,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
     });
 
     it("executes official scaffold-incremental.json streaming fixture step-by-step", () => {
-      const scaffoldIncrementalExample = JSON.parse(scaffoldIncrementalFixture) as {
-        messages: ProcessableMessage[];
-      };
+      const messages = readFixtureMessages(scaffoldIncrementalFixture);
       const actions: Array<{ name: string; context: Record<string, unknown> }> = [];
       const { allByA2uiId, send } = mountA2uiSurface({
         surfaceId: "gallery-incremental",
@@ -757,7 +766,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
         },
       });
 
-      for (const message of scaffoldIncrementalExample.messages) {
+      for (const message of messages) {
         send([message]);
       }
 

@@ -1,4 +1,4 @@
-import type { StandardJSONSchemaV1, StandardSchemaV1 } from "@standard-schema/spec";
+import type { StandardJSONSchemaV1 } from "@standard-schema/spec";
 
 import type { A2uiFieldOptions, A2uiSchemaHelpers } from "../types";
 
@@ -9,8 +9,8 @@ export function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function standard(schema: unknown): Schema["~standard"] {
-  const std = (schema as Schema | undefined)?.["~standard"];
+function standard(schema: Schema): Schema["~standard"] {
+  const std = schema?.["~standard"];
   const json = std?.jsonSchema;
   if (!std || typeof json?.input !== "function" || typeof json?.output !== "function") {
     throw new TypeError("Expected a Standard JSON Schema with ~standard.jsonSchema.");
@@ -56,9 +56,12 @@ function optional<S extends Schema>(inner: S, defaultValue?: unknown): Schema {
 
 function isOptional(child: Schema): boolean {
   if (optionalFields.has(child)) return true;
-  const { validate } = standard(child) as Partial<StandardSchemaV1.Props<unknown, unknown>>;
-  const res = typeof validate === "function" ? validate(undefined) : undefined;
-  return Boolean(res && !(res instanceof Promise) && !res.issues);
+  const std = standard(child);
+  if (!("validate" in std) || typeof std.validate !== "function") return false;
+  // JSON conversion does not require validation. Probe the optional Standard Schema
+  // method with its receiver and inspect the result without assuming its output type.
+  const result: unknown = Reflect.apply(std.validate, std, [undefined]);
+  return record(result) && !(result instanceof Promise) && !result.issues;
 }
 
 export const a2ui: A2uiSchemaHelpers = {

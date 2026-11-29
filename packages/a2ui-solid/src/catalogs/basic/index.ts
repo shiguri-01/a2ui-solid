@@ -16,6 +16,6 @@ export const BASIC_FUNCTIONS: readonly FunctionImplementation[] = CORE_BASIC_FUN
 );
 
 export const basicCatalog: Catalog<
-  SolidComponentImplementation<any>,
+  SolidComponentImplementation<never>,
   FunctionImplementation
 > = coreBasicCatalog.withEntries([...SOLID_BASIC_COMPONENTS], [...BASIC_FUNCTIONS]);
