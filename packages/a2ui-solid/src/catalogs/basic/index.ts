@@ -4,7 +4,7 @@ import {
   basicCatalog as coreBasicCatalog,
 } from "@a2ui/web_core/catalogs/basic/v1";
 
-import type { SolidComponentImplementation } from "../../types";
+import type { SolidCatalogComponent } from "../../types";
 import { SOLID_BASIC_COMPONENTS } from "./components";
 
 export * from "./components";
@@ -15,7 +15,5 @@ export const BASIC_FUNCTIONS: readonly FunctionImplementation[] = CORE_BASIC_FUN
   (fn) => !fn.name.startsWith("@"),
 );
 
-export const basicCatalog: Catalog<
-  SolidComponentImplementation<any>,
-  FunctionImplementation
-> = coreBasicCatalog.withEntries([...SOLID_BASIC_COMPONENTS], [...BASIC_FUNCTIONS]);
+export const basicCatalog: Catalog<SolidCatalogComponent, FunctionImplementation> =
+  coreBasicCatalog.withEntries([...SOLID_BASIC_COMPONENTS], [...BASIC_FUNCTIONS]);

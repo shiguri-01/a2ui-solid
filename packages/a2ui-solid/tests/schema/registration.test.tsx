@@ -11,7 +11,7 @@ import type { StandardJSONSchemaV1, StandardSchemaV1 } from "@standard-schema/sp
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import { For, Show } from "solid-js";
 import * as v from "valibot";
-import { describe, expect, expectTypeOf, it } from "vite-plus/test";
+import { assert, describe, expect, expectTypeOf, it } from "vite-plus/test";
 
 import {
   A2uiNode,
@@ -22,6 +22,7 @@ import {
   isSolidComponentImplementation,
   type SolidComponentImplementation,
 } from "../../src";
+import { record } from "../../src/schema/standard";
 import { fireClick, fireInput, mountA2uiSurface } from "../helpers";
 
 function conversionOnly<T>(
@@ -59,7 +60,7 @@ describe("Standard JSON Schema component and function registration", () => {
       type Impl = ReturnType<typeof makeImpl>;
       type RichProps = Parameters<Impl["render"]>[0];
 
-      expectTypeOf<Impl>().toMatchTypeOf<SolidComponentImplementation<any>>();
+      expectTypeOf<Impl>().toMatchTypeOf<SolidComponentImplementation<RichProps>>();
       expectTypeOf<RichProps["title"]>().toEqualTypeOf<string>();
       expectTypeOf<RichProps["setTitle"]>().toEqualTypeOf<(value: string) => void>();
       expectTypeOf<RichProps["count"]>().toEqualTypeOf<number>();
@@ -85,19 +86,52 @@ describe("Standard JSON Schema component and function registration", () => {
       expect(typeof makeImpl).toBe("function");
     });
 
-    it("rejects validate-only StandardSchemaV1 without ~standard.jsonSchema at compile time", () => {
-      const validateOnlySchema: StandardSchemaV1<{ title: string }> = v.strictObject({
-        title: v.string(),
+    it("infers optional inputs and defaulted outputs from the same schema shape", () => {
+      const schema = a2ui.object({
+        label: toStandardJsonSchema(v.string()),
+        note: toStandardJsonSchema(v.optional(v.string())),
+        weight: a2ui.optional(a2ui.weight(), 0),
+      } as const);
+
+      expectTypeOf<StandardJSONSchemaV1.InferInput<typeof schema>>().toEqualTypeOf<{
+        label: string;
+        note?: string;
+        weight?: number;
+      }>();
+      expectTypeOf<StandardJSONSchemaV1.InferOutput<typeof schema>>().toEqualTypeOf<{
+        label: string;
+        note?: string;
+        weight: number;
+      }>();
+      expect(schema["~standard"].jsonSchema.output({ target: "draft-2020-12" }).required).toEqual([
+        "label",
+      ]);
+    });
+
+    it("infers component props and function arguments from named schema output interfaces", () => {
+      interface LabelFields {
+        label: string;
+      }
+
+      const schema = conversionOnly<LabelFields>(() => ({
+        type: "object",
+        properties: { label: { type: "string" } },
+        required: ["label"],
+      }));
+      const label = createComponentImplementation({ name: "InterfaceLabel", schema }, (props) => {
+        expectTypeOf<typeof props.label>().toEqualTypeOf<string>();
+        return <span>{props.label}</span>;
       });
+      const formatLabel = createFunctionImplementation(
+        { name: "formatInterfaceLabel", schema, returnType: "string" },
+        (args) => {
+          expectTypeOf<typeof args.label>().toEqualTypeOf<string>();
+          return args.label.toUpperCase();
+        },
+      );
 
-      const checkCall = () =>
-        createComponentImplementation(
-          // @ts-expect-error validate-only StandardSchemaV1 lacks ~standard.jsonSchema
-          { name: "InvalidSchemaComp", schema: validateOnlySchema },
-          () => <div />,
-        );
-
-      expect(typeof checkCall).toBe("function");
+      expect(label.schema.safeParse({ label: "example" }).success).toBe(true);
+      expect(formatLabel.schema.safeParse({ label: "example" }).success).toBe(true);
     });
   });
 
@@ -171,17 +205,15 @@ describe("Standard JSON Schema component and function registration", () => {
   });
 
   describe("Condition 1: StandardJSONSchemaV1 requirement (~standard.jsonSchema)", () => {
-    it("throws a clear error at runtime when given a validate-only Standard Schema without jsonSchema", () => {
-      const validateOnlySchema = v.strictObject({
+    it("rejects a validate-only Standard Schema at compile time and with a clear runtime error", () => {
+      const validateOnlySchema: StandardSchemaV1<{ title: string }> = v.strictObject({
         title: v.string(),
-      }) as unknown;
+      });
 
       expect(() =>
         createComponentImplementation(
-          {
-            name: "BrokenWidget",
-            schema: validateOnlySchema as never,
-          },
+          // @ts-expect-error Simulate a JS caller passing a validate-only schema without jsonSchema.
+          { name: "BrokenWidget", schema: validateOnlySchema },
           () => <div />,
         ),
       ).toThrow(/jsonSchema|Standard JSON Schema/i);
@@ -334,34 +366,36 @@ describe("Standard JSON Schema component and function registration", () => {
       const catalog = new Catalog("https://example.com/catalogs/metrics/v1.json", "1.0", [
         MetricCard,
       ]);
-      const doc = catalog.toJson() as Record<string, any>;
+      const doc = catalog.toJson();
 
-      expect(doc.catalogId).toBe("https://example.com/catalogs/metrics/v1.json");
-      expect(doc.protocolVersion).toBe("1.0");
-      expect(doc.components?.MetricCard).toBeDefined();
-      expect(doc.components.MetricCard.properties.component).toEqual({ const: "MetricCard" });
-      expect(doc.components.MetricCard.properties.heading.$ref).toContain(
-        "common_types.json#/$defs/DynamicString",
-      );
-      expect(doc.components.MetricCard.properties.child.$ref).toContain(
-        "common_types.json#/$defs/Child",
-      );
-      expect(doc.components.MetricCard.properties.onInspect.$ref).toContain(
-        "common_types.json#/$defs/Action",
-      );
-      expect(doc.components.MetricCard.properties.delta.minimum).toBe(-100);
-      expect(doc.components.MetricCard.properties.delta.default).toBe(0);
-      expect(doc.components.MetricCard.allowedParents).toEqual(["Column"]);
-      expect(doc.components.MetricCard.allowedChildren).toEqual(["MetricValue"]);
-      expect(doc.components.MetricCard.metadata).toEqual({
-        extensions: { vendor_ui: { category: "analytics" } },
+      expect(doc).toMatchObject({
+        catalogId: "https://example.com/catalogs/metrics/v1.json",
+        protocolVersion: "1.0",
+        components: {
+          MetricCard: {
+            properties: {
+              component: { const: "MetricCard" },
+              delta: { minimum: -100, default: 0 },
+            },
+            allowedParents: ["Column"],
+            allowedChildren: ["MetricValue"],
+            metadata: { extensions: { vendor_ui: { category: "analytics" } } },
+          },
+        },
       });
+      const refs = { heading: "DynamicString", child: "Child", onInspect: "Action" };
+      for (const [prop, ref] of Object.entries(refs)) {
+        expect(doc).toHaveProperty(
+          ["components", "MetricCard", "properties", prop, "$ref"],
+          expect.stringContaining(`common_types.json#/$defs/${ref}`),
+        );
+      }
 
       const processor = new MessageProcessor([catalog]);
       const capabilities = processor.getRendererCapabilities({
         versions: ["1.0"],
         includeInlineCatalogs: true,
-      }) as Record<string, any>;
+      });
       expect(capabilities).toBeDefined();
     });
   });
@@ -441,11 +475,10 @@ describe("Standard JSON Schema component and function registration", () => {
         }),
       ).not.toThrow();
 
-      const doc = catalog.toJson() as Record<string, any>;
-      const compDoc = doc.components.OpenBag;
-      expect(compDoc.unevaluatedProperties === true || compDoc.additionalProperties === true).toBe(
-        true,
-      );
+      const { components } = catalog.toJson();
+      const compDoc = record(components) ? components.OpenBag : undefined;
+      assert(record(compDoc), "Expected an OpenBag component definition");
+      expect([compDoc.unevaluatedProperties, compDoc.additionalProperties]).toContain(true);
 
       for (const keyword of ["additionalProperties", "unevaluatedProperties"]) {
         const schema = conversionOnly<{ title: string }>(() => ({

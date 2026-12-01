@@ -4,8 +4,6 @@ import type { StandardComponentDefinition, StandardFunctionDefinition } from "..
 import { allowsAdditionalProperties, readSchemaForCatalog } from "./portable";
 import { commonRef, type JsonSchema, record } from "./standard";
 
-type Schema = StandardJSONSchemaV1<any, any>;
-
 type ObjectSchemaDocument = JsonSchema & {
   type: "object";
   properties: Record<string, unknown>;
@@ -20,6 +18,10 @@ const reservedComponentFields = new Set([
   "@catalogId",
   "@checks",
 ]);
+
+function isUnknownArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value);
+}
 
 export function assertSupportedComponentKeywords(name: string, schema: JsonSchema): void {
   for (const keyword of ["anyOf", "oneOf"]) {
@@ -37,7 +39,7 @@ export function assertSupportedComponentKeywords(name: string, schema: JsonSchem
 }
 
 export function componentDocument(
-  definition: StandardComponentDefinition<Schema>,
+  definition: StandardComponentDefinition<StandardJSONSchemaV1>,
 ): ObjectSchemaDocument {
   const { name, schema, checkable, allowedParents, allowedChildren, metadata } = definition;
   const authored = readSchemaForCatalog(schema, name);
@@ -47,15 +49,15 @@ export function componentDocument(
   const properties = Object.fromEntries(
     Object.entries(declaredProperties).filter(([key]) => !reservedComponentFields.has(key)),
   );
-  const required = Array.isArray(authored.required)
+  const required = isUnknownArray(authored.required)
     ? authored.required.filter(
-        (key) => typeof key === "string" && !reservedComponentFields.has(key),
+        (key): key is string => typeof key === "string" && !reservedComponentFields.has(key),
       )
     : [];
 
   const allOf: unknown[] = [];
   if (typeof authored.$ref === "string") allOf.push({ $ref: authored.$ref });
-  if (Array.isArray(authored.allOf)) allOf.push(...authored.allOf);
+  if (isUnknownArray(authored.allOf)) allOf.push(...authored.allOf);
   if (checkable || Object.hasOwn(declaredProperties, "@checks")) {
     allOf.push(commonRef("Checkable"));
   }
@@ -75,7 +77,7 @@ export function componentDocument(
 }
 
 export function functionDocument(
-  definition: StandardFunctionDefinition<Schema>,
+  definition: StandardFunctionDefinition<StandardJSONSchemaV1>,
 ): ObjectSchemaDocument {
   const { name, schema, description, returnType, allowedCallers, requiresUserActivation } =
     definition;
@@ -87,7 +89,7 @@ export function functionDocument(
     type: "object",
     unevaluatedProperties: allowsAdditionalProperties(authored, name),
   };
-  const requiresArgs = Array.isArray(authored.required) && authored.required.length > 0;
+  const requiresArgs = isUnknownArray(authored.required) && authored.required.length > 0;
 
   return {
     type: "object",

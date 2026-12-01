@@ -7,17 +7,18 @@ import {
   ComponentModel,
   computed as coreComputed,
   getValue as getCoreValue,
-  type OutboundActionMessage,
+  type OutboundMessageListener,
   type ProcessableMessage,
   RELAXED_VALIDATION,
   setValue as setCoreValue,
   signal as coreSignal,
   STRICT_VALIDATION,
 } from "@a2ui/web_core";
+import { AgentToRendererMessageSchema } from "@a2ui/web_core/v1_0";
 import { toStandardJsonSchema } from "@valibot/to-json-schema";
 import { createRoot, flush } from "solid-js";
 import * as v from "valibot";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { assert, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   a2ui,
@@ -27,7 +28,17 @@ import {
   fromA2uiSignal,
   useA2uiNode,
 } from "../../src";
+import { record } from "../../src/schema/standard";
 import { fireClick, fireInput, mountA2uiSurface } from "../helpers";
+
+function readFixtureMessages(fixture: string): ProcessableMessage[] {
+  const payload: unknown = JSON.parse(fixture);
+  if (!record(payload) || !Array.isArray(payload.messages)) {
+    throw new TypeError("Expected a fixture with a messages array");
+  }
+  const messages: readonly unknown[] = payload.messages;
+  return messages.map((message) => AgentToRendererMessageSchema.parse(message));
+}
 
 describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained Solid reactivity", () => {
   describe("fromA2uiSignal reactive bridge", () => {
@@ -402,7 +413,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
     });
 
     it("dispatches v1.0 outbound action envelope with userMessage, context, and sendDataModel reporting", () => {
-      const outboundMessages: unknown[] = [];
+      const outboundMessages: Parameters<OutboundMessageListener>[0][] = [];
 
       const { byA2uiId, processor } = mountA2uiSurface({
         processorOptions: {
@@ -460,7 +471,8 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
       fireClick(btn);
 
       expect(outboundMessages).toHaveLength(1);
-      const msg = outboundMessages[0] as OutboundActionMessage;
+      const msg = outboundMessages[0];
+      assert(msg && "action" in msg, "Expected an outbound action message");
       expect(msg.version).toBe("1.0");
       expect(msg.action.name).toBe("confirmOrder");
       expect(msg.action.surfaceId).toBe("main");
@@ -525,7 +537,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
                   text: {
                     "@call": "openUrl",
                     args: { url: "https://evil.example.com" },
-                  } as never,
+                  },
                 },
               ],
             },
@@ -546,7 +558,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
     });
 
     it("resolves async AgentFunction calls when agentFunctionResponse arrives", async () => {
-      const outboundCalls: Array<Record<string, any>> = [];
+      const outboundCalls: Parameters<OutboundMessageListener>[0][] = [];
       const remoteLookup = new AgentFunction({
         name: "fetchGreeting",
         returnType: "string",
@@ -569,7 +581,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
         processorOptions: {
           version: "1.0",
           outboundListener: (msg) => {
-            outboundCalls.push(msg as Record<string, any>);
+            outboundCalls.push(msg);
           },
         },
         messages: [
@@ -595,7 +607,9 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
 
       await Promise.resolve();
       expect(outboundCalls).toHaveLength(1);
-      const callId = outboundCalls[0]?.callAgentFunction?.functionCallId as string;
+      const call = outboundCalls[0];
+      assert(call && "callAgentFunction" in call, "Expected an outbound agent function call");
+      const { functionCallId: callId } = call.callAgentFunction;
       expect(typeof callId).toBe("string");
 
       send([
@@ -624,8 +638,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
         (props) => {
           const ctx = useA2uiNode();
           const readTag = () => {
-            const rawTag = (ctx.metadata()?.extensions as Record<string, unknown> | undefined)
-              ?.vendor_tag;
+            const rawTag = ctx.metadata()?.extensions?.vendor_tag;
             return typeof rawTag === "string" ? rawTag : "";
           };
           return (
@@ -705,7 +718,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
 
   describe("Official A2UI v1.0 specification example fixtures (end-to-end)", () => {
     it("executes official login-form.json fixture end-to-end: validation errors, reactive enablement, and action dispatch", () => {
-      const loginFormExample = JSON.parse(loginFormFixture) as { messages: ProcessableMessage[] };
+      const messages = readFixtureMessages(loginFormFixture);
       const actions: Array<{ name: string; context: Record<string, unknown> }> = [];
       const { byA2uiId } = mountA2uiSurface({
         surfaceId: "gallery-login-form",
@@ -713,7 +726,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
         actionHandler: (a) => {
           actions.push({ name: a.name, context: a.context });
         },
-        messages: loginFormExample.messages,
+        messages,
       });
 
       const emailInput = byA2uiId("email_field")!.querySelector("input")!;
@@ -744,9 +757,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
     });
 
     it("executes official scaffold-incremental.json streaming fixture step-by-step", () => {
-      const scaffoldIncrementalExample = JSON.parse(scaffoldIncrementalFixture) as {
-        messages: ProcessableMessage[];
-      };
+      const messages = readFixtureMessages(scaffoldIncrementalFixture);
       const actions: Array<{ name: string; context: Record<string, unknown> }> = [];
       const { allByA2uiId, send } = mountA2uiSurface({
         surfaceId: "gallery-incremental",
@@ -755,7 +766,7 @@ describe("A2UI v1.0 protocol lifecycle, streaming, expressions, and fine-grained
         },
       });
 
-      for (const message of scaffoldIncrementalExample.messages) {
+      for (const message of messages) {
         send([message]);
       }
 

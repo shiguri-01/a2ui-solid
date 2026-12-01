@@ -9,38 +9,41 @@ import type { JSX } from "@solidjs/web";
 import { createStore } from "solid-js";
 
 import { isSolidComponentImplementation, record } from "../schema";
-import type { ComponentNode, SolidComponentImplementation } from "../types";
+import { zodFieldDefaults } from "../schema/core-zod";
+import type { ComponentApi, ComponentNode, SolidCatalogComponent } from "../types";
 import { subscribe } from "./signals";
 
 const hostStyles = new WeakMap<object, (values: Record<string, unknown>) => JSX.CSSProperties>();
-const defaultsCache = new WeakMap<object, Record<string, unknown>>();
-const unwrappedCache = new WeakMap<object, unknown>();
+type Cache<R> = WeakMap<object, { value: R }>;
+const defaultsCache: Cache<Record<string, unknown>> = new WeakMap();
+const unwrappedCache: Cache<unknown> = new WeakMap();
 
-function memoize<R>(cache: WeakMap<object, R>, key: object, compute: () => R): R {
-  if (cache.has(key)) return cache.get(key) as R;
+function memoize<R>(cache: Cache<R>, key: object, compute: () => R): R {
+  const cached = cache.get(key);
+  if (cached) return cached.value;
   const value = compute();
-  cache.set(key, value);
+  cache.set(key, { value });
   return value;
 }
 
-export function withHostStyle<P extends object>(
-  impl: SolidComponentImplementation<P>,
-  compute: (values: P) => JSX.CSSProperties,
-): SolidComponentImplementation<P> {
-  hostStyles.set(impl, compute as (values: Record<string, unknown>) => JSX.CSSProperties);
+export function withHostStyle<I extends SolidCatalogComponent>(
+  impl: I,
+  compute: (values: Record<string, unknown>) => JSX.CSSProperties,
+): I {
+  hostStyles.set(impl, compute);
   return impl;
 }
 
 export function getHostStyle(
-  impl: SolidComponentImplementation<any>,
+  impl: ComponentApi,
   values: Record<string, unknown>,
 ): JSX.CSSProperties | undefined {
   return hostStyles.get(impl)?.(values);
 }
 
-export function renderable(node: ComponentNode | null | undefined): node is ComponentNode & {
-  impl: SolidComponentImplementation<any>;
-} {
+export type RenderableNode = ComponentNode & { impl: SolidCatalogComponent };
+
+export function renderable(node: ComponentNode | null | undefined): node is RenderableNode {
   return (
     !!node &&
     !node.isPlaceholder &&
@@ -56,26 +59,6 @@ export function flexAlignment(value: unknown): string | undefined {
     : value.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`);
 }
 
-function zodFieldDefaults(schema: unknown): Record<string, unknown> {
-  if (!record(schema)) return {};
-  const shape = typeof schema.shape === "function" ? schema.shape() : schema.shape;
-  if (!record(shape)) return {};
-
-  const defaults: Record<string, unknown> = {};
-  for (const [key, field] of Object.entries(shape)) {
-    let current = field;
-    while (record(current) && record(current._def)) {
-      const definition = current._def;
-      if (definition.typeName === "ZodDefault" && typeof definition.defaultValue === "function") {
-        defaults[key] = definition.defaultValue();
-        break;
-      }
-      current = definition.innerType;
-    }
-  }
-  return defaults;
-}
-
 function resolvedValue(value: unknown): unknown {
   if (value instanceof ResolvedBinding) return value.value;
   if (Array.isArray(value)) return memoize(unwrappedCache, value, () => value.map(resolvedValue));
@@ -84,10 +67,10 @@ function resolvedValue(value: unknown): unknown {
   return value;
 }
 
-function resolvedProps(
-  source: Record<string, unknown>,
+function resolvedProps<T>(
+  source: Record<string, T | undefined>,
   defaults: Record<string, unknown> = {},
-  unwrap = (value: unknown) => value,
+  unwrap: (value: T | undefined) => unknown = (value) => value,
 ): Record<string, unknown> {
   const read = (key: string) => unwrap(source[key]);
   const setters = new Map<string, (next: unknown) => void>();
@@ -97,7 +80,7 @@ function resolvedProps(
     const existing = setters.get(key);
     if (existing) return existing;
 
-    const bindingKey = key[3]!.toLowerCase() + key.slice(4);
+    const bindingKey = key.charAt(3).toLowerCase() + key.slice(4);
     const setter = (next: unknown) => {
       const currentBinding = read(bindingKey);
       if (currentBinding instanceof ResolvedBinding && isWritable(currentBinding))
@@ -107,7 +90,9 @@ function resolvedProps(
     return setter;
   }
 
-  return new Proxy(Object.create(null) as Record<string, unknown>, {
+  const target: Record<string, unknown> = {};
+  Object.setPrototypeOf(target, null);
+  return new Proxy(target, {
     get(_, key) {
       if (typeof key !== "string") return undefined;
       if (key === "validationFailureMessages") return read("validationErrors");
@@ -124,7 +109,7 @@ function resolvedProps(
   });
 }
 
-export function createNodeProps(node: ComponentNode, impl: SolidComponentImplementation<any>) {
+export function createNodeProps(node: RenderableNode) {
   let previous = peekValue(node.props);
   const [fieldReaders, setFieldReaders] = createStore<Record<string, () => unknown>>(
     Object.fromEntries(Object.entries(previous).map(([key, value]) => [key, () => value])),
@@ -143,7 +128,7 @@ export function createNodeProps(node: ComponentNode, impl: SolidComponentImpleme
     });
   });
 
-  const defaults = memoize(defaultsCache, impl, () => zodFieldDefaults(impl.schema));
+  const defaults = memoize(defaultsCache, node.impl, () => zodFieldDefaults(node.impl.schema));
   return resolvedProps(fieldReaders, defaults, (field) =>
     typeof field === "function" ? field() : field,
   );

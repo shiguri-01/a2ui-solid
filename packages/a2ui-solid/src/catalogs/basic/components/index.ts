@@ -1,4 +1,4 @@
-import type { SolidComponentImplementation } from "../../../types";
+import type { SolidCatalogComponent } from "../../../types";
 import { A2uiAudioPlayer } from "./audio-player";
 import { A2uiButton } from "./button";
 import { A2uiCard } from "./card";
@@ -39,7 +39,7 @@ export {
   A2uiVideo,
 };
 
-export const SOLID_BASIC_COMPONENTS: readonly SolidComponentImplementation<any>[] = [
+export const SOLID_BASIC_COMPONENTS: readonly SolidCatalogComponent[] = [
   A2uiText,
   A2uiImage,
   A2uiIcon,

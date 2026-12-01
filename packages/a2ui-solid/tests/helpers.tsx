@@ -1,6 +1,6 @@
 import {
   type ActionListener,
-  type Catalog,
+  type CatalogApi,
   MessageProcessor,
   type MessageProcessorOptions,
   type ProcessableMessagePayload,
@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 export interface MountHarnessOptions {
-  catalogs?: Catalog<any, any>[];
+  catalogs?: CatalogApi[];
   actionHandler?: ActionListener;
   processorOptions?: MessageProcessorOptions;
   surfaceId?: string;
@@ -33,9 +33,9 @@ export interface MountHarnessOptions {
 
 export interface MountHarnessResult {
   container: HTMLDivElement;
-  processor: MessageProcessor<any>;
-  surface: Accessor<SurfaceModel<any> | undefined>;
-  setSurface: (next: SurfaceModel<any> | undefined) => void;
+  processor: MessageProcessor;
+  surface: Accessor<SurfaceModel | undefined>;
+  setSurface: (next: SurfaceModel | undefined) => void;
   send: (messages: ProcessableMessagePayload) => void;
   dispose: () => void;
   byA2uiId: (componentId: string) => HTMLElement | null;
@@ -45,13 +45,9 @@ export interface MountHarnessResult {
 export function mountA2uiSurface(options: MountHarnessOptions = {}): MountHarnessResult {
   const surfaceId = options.surfaceId ?? "main";
   const catalogs = options.catalogs ?? [basicCatalog];
-  const processor = new MessageProcessor<any>(
-    catalogs,
-    options.actionHandler,
-    options.processorOptions,
-  );
+  const processor = new MessageProcessor(catalogs, options.actionHandler, options.processorOptions);
 
-  const [surface, setSurface] = createSignal<SurfaceModel<any> | undefined>(undefined);
+  const [surface, setSurface] = createSignal<SurfaceModel>();
 
   const syncSurface = () => {
     setSurface(processor.getSurface(surfaceId));
@@ -113,7 +109,7 @@ export function mountA2uiSurface(options: MountHarnessOptions = {}): MountHarnes
     container,
     processor,
     surface,
-    setSurface: (next: SurfaceModel<any> | undefined) => {
+    setSurface: (next) => {
       setSurface(next);
       flush();
     },

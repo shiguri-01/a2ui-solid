@@ -31,7 +31,7 @@ export const A2uiTabs: SolidComponentImplementation<
               type="button"
               role="tab"
               id={`${id}-${index}`}
-              aria-selected={String(index === active()) as "true" | "false"}
+              aria-selected={index === active() ? "true" : "false"}
               aria-controls={panelId}
               tabindex={index === active() ? 0 : -1}
               onClick={() => setSelected(index)}

@@ -1,4 +1,9 @@
 {
   "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "a2ui-solid": ["../../packages/a2ui-solid/src/index.ts"]
+    }
+  },
   "include": ["src", "vite.config.ts"]
 }
